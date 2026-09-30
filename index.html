@@ -1,0 +1,3395 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Древний мир</title>
+<style>
+    :root {
+        --bg-deep: #0a0e14;
+        --bg-panel: rgba(19, 26, 36, 0.9);
+        --bg-panel-2: #1a2331;
+        --bg-panel-3: #202b3c;
+        --border-soft: #2a3648;
+        --border-glow: #3d5273;
+        --text-main: #d8e3f0;
+        --text-dim: #7e8fa6;
+        --text-bright: #f0f6ff;
+        --accent: #5da9e9;
+        --accent-2: #7b6ef5;
+        --gold: #f0c95c;
+        --success: #4fc98c;
+        --danger: #e35d6a;
+        --warn: #e89b3c;
+        --science: #9a7ee8;
+
+        --player-color: #5da9e9;
+        --player-color-dark: #2c5a80;
+        --player-color-glow: rgba(93, 169, 233, 0.55);
+
+        --shadow-sm: 0 2px 4px rgba(0,0,0,0.3);
+        --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        --shadow-lg: 0 8px 28px rgba(0,0,0,0.55);
+
+        /* Высота безопасной зоны сверху/снизу (для iOS-нотчей) */
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+
+        --topbar-height: 52px;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+
+    html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+    }
+
+    body {
+        background: var(--bg-deep);
+        font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font-size: 14px;
+        color: var(--text-main);
+        letter-spacing: 0.01em;
+        -webkit-font-smoothing: antialiased;
+        position: fixed;
+        inset: 0;
+    }
+
+    /* ========== КАРТА ========== */
+    #world {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background:
+            radial-gradient(circle at 50% 50%, rgba(30, 45, 65, 0.4) 0%, transparent 70%),
+            #050810;
+        cursor: grab;
+        touch-action: none;
+    }
+    #world.dragging { cursor: grabbing; }
+
+    #mapViewport {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+        will-change: transform;
+    }
+
+    #grid { display: grid; gap: 0; background: #050810; }
+
+    .cell {
+        position: relative;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 26px;
+        transition: filter 0.12s ease;
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+    }
+    .cell:hover { filter: brightness(1.18); z-index: 6; }
+
+    .cell.terrain-grass    { background: linear-gradient(145deg, #4a7355, #355840); }
+    .cell.terrain-forest   { background: linear-gradient(145deg, #2e4d38, #1e3528); }
+    .cell.terrain-hills    { background: linear-gradient(145deg, #6d6448, #4a422c); }
+    .cell.terrain-mountain { background: linear-gradient(145deg, #5a5a5a, #383838); }
+    .cell.terrain-water    { background: linear-gradient(145deg, #2a4e72, #1a3450); }
+    .cell.terrain-desert   { background: linear-gradient(145deg, #a89358, #7a683a); }
+
+    .cell.terrain-forest::before   { content: "🌲"; position: absolute; font-size: 0.55em; top: 2px; left: 3px; opacity: 0.55; pointer-events: none; }
+    .cell.terrain-hills::before    { content: "⛰️"; position: absolute; font-size: 0.55em; top: 2px; left: 3px; opacity: 0.5; pointer-events: none; }
+    .cell.terrain-mountain::before { content: "🏔️"; position: absolute; font-size: 0.55em; top: 2px; left: 3px; opacity: 0.6; pointer-events: none; }
+    .cell.terrain-water::before    { content: "🌊"; position: absolute; font-size: 0.55em; top: 2px; left: 3px; opacity: 0.55; pointer-events: none; }
+    .cell.terrain-desert::before   { content: "🏜️"; position: absolute; font-size: 0.55em; top: 2px; left: 3px; opacity: 0.5; pointer-events: none; }
+
+    .cell.resource::after {
+        content: attr(data-resource-icon);
+        position: absolute;
+        top: 1px;
+        right: 3px;
+        font-size: 0.5em;
+        line-height: 1;
+        filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9));
+        z-index: 3;
+        pointer-events: none;
+    }
+
+    .cell.city-player {
+        background: linear-gradient(145deg, #2a4d6d, #1a3450) !important;
+        box-shadow:
+            inset 0 0 0 1px var(--player-color-glow),
+            inset 0 0 20px rgba(93, 169, 233, 0.15);
+    }
+
+    .cell.city-barbarian {
+        background: linear-gradient(145deg, #4a2528, #351a1d) !important;
+        box-shadow:
+            inset 0 0 0 1px rgba(227, 93, 106, 0.5),
+            inset 0 0 20px rgba(227, 93, 106, 0.15);
+    }
+
+    .cell.unit-settler::after,
+    .cell.unit-warrior::after,
+    .cell.unit-scout::after,
+    .cell.unit-archer::after,
+    .cell.unit-spearman::after,
+    .cell.unit-horseman::after,
+    .cell.unit-barbarian::after,
+    .cell.unit-barbarian-archer::after,
+    .cell.city::after {
+        content: attr(data-unit-icon);
+        position: absolute;
+        line-height: 1;
+        filter: drop-shadow(0 2px 3px rgba(0,0,0,0.9));
+        z-index: 4;
+        pointer-events: none;
+        font-size: 0.8em;
+    }
+
+    .cell.unit-barbarian {
+        background: linear-gradient(145deg, #4a2528, #351a1d);
+        box-shadow: inset 0 0 0 1px rgba(227, 93, 106, 0.5);
+    }
+    .cell.unit-barbarian::after {
+        filter: drop-shadow(0 0 4px rgba(227, 93, 106, 0.9)) drop-shadow(0 2px 3px rgba(0,0,0,0.9));
+    }
+    .cell.unit-barbarian-archer {
+        background: linear-gradient(145deg, #4a2528, #351a1d);
+        box-shadow: inset 0 0 0 1px rgba(227, 93, 106, 0.5);
+    }
+    .cell.unit-barbarian-archer::after {
+        filter: drop-shadow(0 0 4px rgba(227, 93, 106, 0.9)) drop-shadow(0 2px 3px rgba(0,0,0,0.9));
+    }
+
+    .cell.city::after {
+        filter: drop-shadow(0 0 5px rgba(240, 201, 92, 0.55)) drop-shadow(0 2px 3px rgba(0,0,0,0.9));
+    }
+    .cell.city-player::after {
+        filter: drop-shadow(0 0 6px var(--player-color-glow)) drop-shadow(0 2px 3px rgba(0,0,0,0.9));
+    }
+
+    .cell.city.needs-project {
+        animation: cityPulse 2s ease-in-out infinite;
+    }
+    @keyframes cityPulse {
+        0%, 100% { box-shadow: inset 0 0 0 1px rgba(240, 201, 92, 0.35); }
+        50% { box-shadow: inset 0 0 0 2px rgba(240, 201, 92, 0.95), 0 0 10px rgba(240, 201, 92, 0.5); }
+    }
+    .cell.city-player.needs-project {
+        animation: cityPulsePlayer 2s ease-in-out infinite;
+    }
+    @keyframes cityPulsePlayer {
+        0%, 100% { box-shadow: inset 0 0 0 1px var(--player-color-glow), inset 0 0 20px rgba(93, 169, 233, 0.15); }
+        50% { box-shadow: inset 0 0 0 2px rgba(240, 201, 92, 0.95), 0 0 12px rgba(240, 201, 92, 0.5); }
+    }
+
+    .city-name {
+        position: absolute;
+        top: -14px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 11px;
+        font-weight: 700;
+        color: #f0f6ff;
+        text-shadow:
+            0 1px 2px rgba(0,0,0,1),
+            0 0 4px rgba(0,0,0,0.9),
+            0 0 6px rgba(0,0,0,0.7);
+        z-index: 10;
+        white-space: nowrap;
+        pointer-events: none;
+        letter-spacing: 0.02em;
+        padding: 1px 5px;
+        background: rgba(10, 14, 20, 0.7);
+        border-radius: 6px;
+        border: 1px solid rgba(93, 169, 233, 0.35);
+    }
+    .cell.city-barbarian .city-name {
+        border-color: rgba(227, 93, 106, 0.5);
+        color: #ffd0d5;
+    }
+
+    .city-flag {
+        position: absolute;
+        top: -2px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 6;
+        pointer-events: none;
+        font-size: 0.42em;
+        line-height: 1;
+        filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9));
+    }
+
+    .unit-moves-badge {
+        position: absolute;
+        top: -2px;
+        right: 0;
+        font-size: 0.45em;
+        color: #f5d742;
+        z-index: 7;
+        pointer-events: none;
+        text-shadow:
+            0 0 3px rgba(0,0,0,1),
+            0 0 6px rgba(0,0,0,0.9);
+        animation: badgePulse 1.8s ease-in-out infinite;
+        line-height: 1;
+    }
+    @keyframes badgePulse {
+        0%, 100% { transform: scale(1); opacity: 0.85; }
+        50% { transform: scale(1.15); opacity: 1; }
+    }
+
+    .cell.selected {
+        z-index: 8;
+        box-shadow:
+            inset 0 0 0 2px var(--accent),
+            0 0 12px rgba(93, 169, 233, 0.6);
+    }
+
+    .cell.reachable {
+        box-shadow: inset 0 0 0 2px rgba(93, 169, 233, 0.55);
+    }
+
+    .cell.attackable {
+        box-shadow:
+            inset 0 0 0 2px var(--danger),
+            0 0 10px rgba(227, 93, 106, 0.5);
+        animation: attackPulse 1.2s ease-in-out infinite;
+    }
+    @keyframes attackPulse {
+        0%, 100% { box-shadow: inset 0 0 0 2px var(--danger), 0 0 10px rgba(227, 93, 106, 0.4); }
+        50% { box-shadow: inset 0 0 0 2px var(--danger), 0 0 16px rgba(227, 93, 106, 0.8); }
+    }
+
+    .cell.fog-unexplored {
+        background: #06090e !important;
+        cursor: default;
+        box-shadow: inset 0 0 0 1px rgba(255,255,255,0.015);
+    }
+    .cell.fog-unexplored::before,
+    .cell.fog-unexplored::after { display: none !important; }
+    .cell.fog-unexplored .city-name,
+    .cell.fog-unexplored .city-flag,
+    .cell.fog-unexplored .unit-moves-badge { display: none !important; }
+
+    .cell.fog-remembered::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at center,
+            rgba(6, 10, 15, 0.4) 0%,
+            rgba(6, 10, 15, 0.75) 100%);
+        z-index: 2;
+        pointer-events: none;
+    }
+    .cell.fog-remembered.unit-settler::after,
+    .cell.fog-remembered.unit-warrior::after,
+    .cell.fog-remembered.unit-scout::after,
+    .cell.fog-remembered.unit-archer::after,
+    .cell.fog-remembered.unit-spearman::after,
+    .cell.fog-remembered.unit-horseman::after,
+    .cell.fog-remembered.unit-barbarian::after,
+    .cell.fog-remembered.unit-barbarian-archer::after,
+    .cell.fog-remembered.city::after {
+        display: none !important;
+    }
+    .cell.fog-remembered .city-name,
+    .cell.fog-remembered .city-flag,
+    .cell.fog-remembered .unit-moves-badge { display: none !important; }
+    .cell.fog-remembered { filter: brightness(0.6) saturate(0.6); }
+
+    .hp-bar {
+        position: absolute;
+        bottom: 0;
+        left: 6%;
+        right: 6%;
+        height: 3px;
+        background: rgba(0, 0, 0, 0.85);
+        z-index: 5;
+        border-radius: 2px;
+        overflow: hidden;
+    }
+    .hp-fill {
+        height: 100%;
+        transition: width 0.3s ease;
+        border-radius: 2px;
+    }
+    .hp-fill.healthy  { background: linear-gradient(90deg, #4fc98c, #6ee0a6); }
+    .hp-fill.wounded  { background: linear-gradient(90deg, #e89b3c, #f0b866); }
+    .hp-fill.critical { background: linear-gradient(90deg, #e35d6a, #f08088); }
+
+    .unit-ghost {
+        position: absolute;
+        z-index: 20;
+        pointer-events: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.22s cubic-bezier(0.4, 0.0, 0.2, 1);
+    }
+
+    /* ========== ВЕРХНИЙ БАР ========== */
+    .topbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: calc(var(--topbar-height) + var(--safe-top));
+        padding-top: var(--safe-top);
+        padding-left: max(16px, var(--safe-left));
+        padding-right: max(16px, var(--safe-right));
+        background: linear-gradient(to bottom, rgba(10, 14, 20, 0.95), rgba(10, 14, 20, 0.78));
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border-soft);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        z-index: 100;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding-right: 16px;
+        border-right: 1px solid var(--border-soft);
+    }
+
+    .brand-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, var(--player-color), var(--accent-2));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        box-shadow: 0 0 12px rgba(93, 169, 233, 0.35);
+        flex-shrink: 0;
+    }
+
+    .brand-text { font-size: 14px; font-weight: 600; color: var(--text-bright); }
+    .brand-sub {
+        font-size: 10px;
+        color: var(--text-dim);
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+    }
+
+    .stat-group { display: flex; align-items: center; gap: 16px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+    .stat-group::-webkit-scrollbar { display: none; }
+
+    .stat { display: flex; align-items: center; gap: 6px; font-size: 13px; flex-shrink: 0; }
+    .stat-icon { font-size: 15px; opacity: 0.9; }
+    .stat-label {
+        color: var(--text-dim);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .stat-value {
+        font-weight: 700;
+        color: var(--text-bright);
+        font-variant-numeric: tabular-nums;
+    }
+    .stat-value.accent  { color: var(--accent); }
+    .stat-value.gold    { color: var(--gold); }
+    .stat-value.danger  { color: var(--danger); }
+    .stat-value.success { color: var(--success); }
+    .stat-value.science { color: var(--science); }
+
+    .topbar-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+
+    .topbar-btn {
+        background: var(--bg-panel-3);
+        border: 1px solid var(--border-soft);
+        color: var(--text-main);
+        border-radius: 8px;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-family: inherit;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        position: relative;
+        min-height: 40px;
+        white-space: nowrap;
+    }
+    .topbar-btn:hover:not(:disabled) {
+        background: #2a3748;
+        border-color: var(--border-glow);
+    }
+    .topbar-btn:active:not(:disabled) {
+        transform: scale(0.96);
+    }
+    .topbar-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .topbar-btn.gold {
+        background: linear-gradient(135deg, #d9a833, #b8892a);
+        border-color: var(--gold);
+        color: #1a1408;
+        font-weight: 700;
+    }
+    .topbar-btn.gold:hover:not(:disabled) {
+        background: linear-gradient(135deg, #f0c95c, #d9a833);
+        box-shadow: 0 0 16px rgba(240, 201, 92, 0.4);
+    }
+
+    .topbar-btn.science {
+        background: linear-gradient(135deg, #6a4dc9, #503a9c);
+        border-color: var(--science);
+        color: white;
+        font-weight: 600;
+    }
+    .topbar-btn.science:hover:not(:disabled) {
+        background: linear-gradient(135deg, #9a7ee8, #6a4dc9);
+        box-shadow: 0 0 16px rgba(154, 126, 232, 0.4);
+    }
+
+    .topbar-btn.tech-alert::after {
+        content: "!";
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        width: 20px;
+        height: 20px;
+        background: linear-gradient(135deg, #f5d742, #d9a833);
+        border: 2px solid #131a24;
+        border-radius: 50%;
+        color: #1a1408;
+        font-size: 13px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 12px rgba(245, 215, 66, 0.7);
+        animation: badgeAlert 1.5s ease-in-out infinite;
+        z-index: 2;
+    }
+    @keyframes badgeAlert {
+        0%, 100% { transform: scale(1); box-shadow: 0 0 8px rgba(245, 215, 66, 0.5); }
+        50% { transform: scale(1.15); box-shadow: 0 0 16px rgba(245, 215, 66, 0.9); }
+    }
+
+    /* ========== САЙДБАР ========== */
+    .sidebar {
+        position: fixed;
+        top: calc(var(--topbar-height) + var(--safe-top) + 12px);
+        right: max(12px, var(--safe-right));
+        width: 340px;
+        max-height: calc(100vh - var(--topbar-height) - var(--safe-top) - 24px);
+        background: var(--bg-panel);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border-soft);
+        border-radius: 14px;
+        box-shadow: var(--shadow-lg);
+        display: flex;
+        flex-direction: column;
+        z-index: 90;
+        transition: transform 0.25s ease, opacity 0.25s ease;
+        overflow: hidden;
+    }
+    .sidebar.collapsed {
+        transform: translateX(calc(100% + 30px));
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .sidebar-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border-soft);
+        background: rgba(0,0,0,0.2);
+        flex-shrink: 0;
+    }
+
+    .sidebar-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-dim);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .sidebar-close {
+        background: transparent;
+        border: none;
+        color: var(--text-dim);
+        cursor: pointer;
+        font-size: 18px;
+        padding: 4px 10px;
+        border-radius: 6px;
+        transition: all 0.15s ease;
+        min-width: 36px;
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .sidebar-close:hover,
+    .sidebar-close:active { background: rgba(255,255,255,0.08); color: var(--text-main); }
+
+    .sidebar-content {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .sidebar-content::-webkit-scrollbar { width: 6px; }
+    .sidebar-content::-webkit-scrollbar-thumb { background: var(--border-soft); border-radius: 3px; }
+
+    .sidebar-toggle {
+        position: fixed;
+        top: calc(var(--topbar-height) + var(--safe-top) + 12px);
+        right: max(12px, var(--safe-right));
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        background: var(--bg-panel);
+        backdrop-filter: blur(16px);
+        border: 1px solid var(--border-soft);
+        color: var(--text-main);
+        cursor: pointer;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        z-index: 91;
+        box-shadow: var(--shadow-md);
+    }
+    .sidebar-toggle.visible { display: flex; }
+    .sidebar-toggle:active { transform: scale(0.95); }
+
+    .panel {
+        background: var(--bg-panel-2);
+        border: 1px solid var(--border-soft);
+        border-radius: 10px;
+        padding: 10px 12px;
+    }
+
+    .panel-title {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-dim);
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .info-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 3px 0;
+        font-size: 12.5px;
+        border-bottom: 1px solid rgba(255,255,255,0.03);
+    }
+    .info-row:last-child { border-bottom: none; }
+
+    .info-label { color: var(--text-dim); display: flex; align-items: center; gap: 6px; }
+    .info-value {
+        font-weight: 600;
+        color: var(--text-bright);
+        font-variant-numeric: tabular-nums;
+    }
+    .info-value.gold    { color: var(--gold); }
+    .info-value.danger  { color: var(--danger); }
+    .info-value.success { color: var(--success); }
+    .info-value.accent  { color: var(--accent); }
+    .info-value.science { color: var(--science); }
+
+    .unit-card {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px;
+        background: linear-gradient(135deg, rgba(93,169,233,0.08), rgba(123,110,245,0.05));
+        border: 1px solid var(--border-soft);
+        border-radius: 10px;
+        margin-bottom: 8px;
+    }
+    .unit-card-avatar {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #2a3d52, #1a2634);
+        border: 1px solid var(--border-glow);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        flex-shrink: 0;
+    }
+    .unit-card-body { flex: 1; min-width: 0; }
+    .unit-card-name {
+        font-weight: 600;
+        font-size: 13.5px;
+        color: var(--text-bright);
+        margin-bottom: 2px;
+    }
+    .unit-card-sub { font-size: 11px; color: var(--text-dim); }
+
+    .bar {
+        height: 6px;
+        background: rgba(0,0,0,0.4);
+        border-radius: 3px;
+        overflow: hidden;
+        margin-top: 6px;
+    }
+    .bar-fill {
+        height: 100%;
+        border-radius: 3px;
+        transition: width 0.3s ease;
+    }
+    .bar-fill.accent  { background: linear-gradient(90deg, var(--accent), #7ec5ff); }
+    .bar-fill.gold    { background: linear-gradient(90deg, var(--gold), #ffd97a); }
+    .bar-fill.success { background: linear-gradient(90deg, var(--success), #6ee0a6); }
+    .bar-fill.warn    { background: linear-gradient(90deg, var(--warn), #f0b866); }
+    .bar-fill.danger  { background: linear-gradient(90deg, var(--danger), #f08088); }
+    .bar-fill.science { background: linear-gradient(90deg, var(--science), #b8a8ff); }
+
+    .resources-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .resource-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 500;
+        background: rgba(255,255,255,0.04);
+        border: 1px solid var(--border-soft);
+    }
+    .resource-chip.full {
+        background: rgba(79, 201, 140, 0.12);
+        border-color: rgba(79, 201, 140, 0.4);
+        color: #a8e6c4;
+    }
+    .resource-chip.half {
+        background: rgba(240, 201, 92, 0.1);
+        border-color: rgba(240, 201, 92, 0.35);
+        color: #e6d29a;
+    }
+
+    .project-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 9px;
+        background: rgba(255,255,255,0.025);
+        border: 1px solid var(--border-soft);
+        border-radius: 8px;
+        margin-bottom: 5px;
+    }
+    .project-item.repeatable { border-left: 3px solid var(--success); }
+    .project-info { flex: 1; min-width: 0; }
+    .project-name {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-bright);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .project-desc { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+
+    .project-btn {
+        padding: 6px 12px;
+        font-size: 11px;
+        border-radius: 6px;
+        background: var(--bg-panel-3);
+        color: var(--text-main);
+        border: 1px solid var(--border-soft);
+        flex-shrink: 0;
+        cursor: pointer;
+        font-family: inherit;
+        min-width: 44px;
+        min-height: 36px;
+    }
+    .project-btn:active:not(:disabled) {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: white;
+        transform: scale(0.95);
+    }
+    .project-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .combat-log {
+        max-height: 120px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        font-size: 11.5px;
+        line-height: 1.5;
+        padding-right: 4px;
+    }
+    .combat-log-entry {
+        padding: 3px 6px;
+        border-radius: 4px;
+        margin-bottom: 2px;
+    }
+    .combat-log-entry.win  { color: #a8e6c4; background: rgba(79, 201, 140, 0.08); }
+    .combat-log-entry.lose { color: #f0a3ab; background: rgba(227, 93, 106, 0.08); }
+    .combat-log-entry.info { color: #b3c2d6; }
+    .combat-log-entry.sci  { color: #c5b8ff; background: rgba(154, 126, 232, 0.1); }
+
+    .fog-legend {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 11.5px;
+    }
+    .fog-legend-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-dim);
+    }
+    .fog-swatch {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        flex-shrink: 0;
+        border: 1px solid var(--border-soft);
+    }
+    .fog-swatch.fog-visible-sw { background: linear-gradient(145deg, #4a7355, #355840); }
+    .fog-swatch.fog-remembered-sw {
+        background: linear-gradient(145deg, #4a7355, #355840);
+        position: relative;
+        overflow: hidden;
+    }
+    .fog-swatch.fog-remembered-sw::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at center, rgba(6,10,15,0.4) 0%, rgba(6,10,15,0.75) 100%);
+    }
+    .fog-swatch.fog-unexplored-sw { background: #06090e; }
+
+    .empty-state {
+        color: var(--text-dim);
+        font-size: 12px;
+        text-align: center;
+        padding: 16px 8px;
+        font-style: italic;
+    }
+
+    /* ========== МИНИ-КАРТА ========== */
+    .minimap {
+        position: fixed;
+        bottom: calc(12px + var(--safe-bottom));
+        left: max(12px, var(--safe-left));
+        width: 200px;
+        height: 200px;
+        background: var(--bg-panel);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border-soft);
+        border-radius: 12px;
+        padding: 8px;
+        z-index: 90;
+        box-shadow: var(--shadow-lg);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    .minimap.minimized {
+        transform: translateY(calc(100% + 20px));
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .minimap-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 10px;
+        color: var(--text-dim);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-weight: 600;
+        padding: 0 2px;
+    }
+
+    .minimap-toggle {
+        background: transparent;
+        border: none;
+        color: var(--text-dim);
+        cursor: pointer;
+        font-size: 12px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        min-width: 24px;
+        min-height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .minimap-toggle:active { background: rgba(255,255,255,0.08); }
+
+    .minimap-canvas-wrap {
+        flex: 1;
+        position: relative;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #050810;
+        border: 1px solid var(--border-soft);
+    }
+    #minimapCanvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        touch-action: none;
+    }
+    .minimap-viewport {
+        position: absolute;
+        border: 1.5px solid var(--gold);
+        background: rgba(240, 201, 92, 0.1);
+        pointer-events: none;
+        box-shadow: 0 0 8px rgba(240, 201, 92, 0.4);
+    }
+
+    /* Кнопка показа миникарты на мобильных, когда она свёрнута */
+    .minimap-show {
+        position: fixed;
+        bottom: calc(12px + var(--safe-bottom));
+        left: max(12px, var(--safe-left));
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        background: var(--bg-panel);
+        backdrop-filter: blur(16px);
+        border: 1px solid var(--border-soft);
+        color: var(--text-main);
+        cursor: pointer;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        z-index: 90;
+        box-shadow: var(--shadow-md);
+    }
+    .minimap-show.visible { display: flex; }
+    .minimap-show:active { transform: scale(0.95); }
+
+    /* ========== ДЕРЕВО ТЕХНОЛОГИЙ ========== */
+    .tech-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(5, 8, 16, 0.9);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        z-index: 300;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: calc(var(--topbar-height) + var(--safe-top) + 8px) 12px calc(8px + var(--safe-bottom)) 12px;
+    }
+    .tech-overlay.visible { display: flex; }
+
+    .tech-window {
+        width: 100%;
+        max-width: 1000px;
+        height: 100%;
+        max-height: 100%;
+        background: var(--bg-panel-2);
+        border: 1px solid var(--border-glow);
+        border-radius: 16px;
+        box-shadow: var(--shadow-lg);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .tech-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 20px;
+        background: linear-gradient(to bottom, rgba(154, 126, 232, 0.15), transparent);
+        border-bottom: 1px solid var(--border-soft);
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .tech-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text-bright);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .tech-current {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 13px;
+    }
+
+    .tech-current-label {
+        color: var(--text-dim);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .tech-close {
+        background: transparent;
+        border: 1px solid var(--border-soft);
+        color: var(--text-dim);
+        cursor: pointer;
+        font-size: 14px;
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-family: inherit;
+        transition: all 0.15s ease;
+        min-height: 40px;
+    }
+    .tech-close:active {
+        background: rgba(255,255,255,0.08);
+        color: var(--text-main);
+    }
+
+    .tech-body {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 20px;
+        flex: 1;
+    }
+    .tech-body::-webkit-scrollbar { width: 8px; }
+    .tech-body::-webkit-scrollbar-thumb { background: var(--border-soft); border-radius: 4px; }
+
+    .tech-era { margin-bottom: 24px; }
+
+    .tech-era-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--text-dim);
+        margin-bottom: 12px;
+        padding-left: 4px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .tech-era-title::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(to right, var(--border-soft), transparent);
+    }
+
+    .tech-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 12px;
+    }
+
+    .tech-card {
+        background: var(--bg-panel-3);
+        border: 1px solid var(--border-soft);
+        border-radius: 12px;
+        padding: 12px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        position: relative;
+        overflow: hidden;
+        touch-action: manipulation;
+    }
+
+    .tech-card:hover:not(.locked):not(.researched) {
+        border-color: var(--science);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(154, 126, 232, 0.25);
+    }
+
+    .tech-card:active:not(.locked):not(.researched) {
+        transform: scale(0.98);
+    }
+
+    .tech-card.researched {
+        background: linear-gradient(135deg, rgba(79, 201, 140, 0.12), rgba(79, 201, 140, 0.05));
+        border-color: rgba(79, 201, 140, 0.4);
+        cursor: default;
+    }
+
+    .tech-card.current {
+        background: linear-gradient(135deg, rgba(154, 126, 232, 0.18), rgba(154, 126, 232, 0.05));
+        border-color: var(--science);
+        box-shadow: 0 0 16px rgba(154, 126, 232, 0.35);
+    }
+
+    .tech-card.locked { opacity: 0.45; cursor: not-allowed; }
+
+    .tech-card-icon {
+        font-size: 28px;
+        margin-bottom: 6px;
+        display: block;
+        filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5));
+    }
+
+    .tech-card-name {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--text-bright);
+        margin-bottom: 4px;
+    }
+
+    .tech-card-desc {
+        font-size: 11px;
+        color: var(--text-dim);
+        line-height: 1.4;
+        margin-bottom: 8px;
+    }
+
+    .tech-card-cost {
+        font-size: 11px;
+        color: var(--science);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .tech-card-progress {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: rgba(0,0,0,0.4);
+    }
+
+    .tech-card-progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--science), #b8a8ff);
+        transition: width 0.3s ease;
+    }
+
+    .tech-card-badge {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .tech-card-badge.done {
+        background: rgba(79, 201, 140, 0.2);
+        color: #a8e6c4;
+    }
+
+    .tech-card-badge.active {
+        background: rgba(154, 126, 232, 0.25);
+        color: #c5b8ff;
+    }
+
+    .tech-card-badge.locked {
+        background: rgba(0, 0, 0, 0.4);
+        color: var(--text-dim);
+    }
+
+    .tech-unlocks {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border-soft);
+        font-size: 11px;
+        color: var(--text-dim);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .tech-unlock-chip {
+        background: rgba(255,255,255,0.05);
+        border-radius: 6px;
+        padding: 2px 6px;
+        font-size: 10px;
+        color: var(--text-main);
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+    }
+
+    /* ========== ТОСТ ========== */
+    .toast {
+        position: fixed;
+        top: calc(var(--topbar-height) + var(--safe-top) + 16px);
+        left: 50%;
+        transform: translateX(-50%) translateY(-10px);
+        background: var(--bg-panel);
+        backdrop-filter: blur(16px);
+        color: var(--text-bright);
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        box-shadow: var(--shadow-lg);
+        border: 1px solid var(--border-glow);
+        z-index: 400;
+        opacity: 0;
+        pointer-events: none;
+        transition: all 0.3s ease;
+        max-width: calc(100vw - 32px);
+        text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.danger {
+        background: rgba(60, 20, 25, 0.95);
+        border-color: var(--danger);
+        color: #f5c5ca;
+    }
+    .toast.win {
+        background: rgba(20, 50, 35, 0.95);
+        border-color: var(--success);
+        color: #b8e6cf;
+    }
+    .toast.science {
+        background: rgba(40, 25, 70, 0.95);
+        border-color: var(--science);
+        color: #d5c8ff;
+    }
+
+    /* Хинт-бар (только desktop) */
+    .hint-bar {
+        position: fixed;
+        bottom: 12px;
+        right: 12px;
+        background: var(--bg-panel);
+        backdrop-filter: blur(16px);
+        border: 1px solid var(--border-soft);
+        border-radius: 10px;
+        padding: 8px 12px;
+        font-size: 11px;
+        color: var(--text-dim);
+        z-index: 90;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        box-shadow: var(--shadow-md);
+        max-width: calc(100vw - 240px);
+        flex-wrap: wrap;
+    }
+    .hint-bar kbd {
+        background: var(--bg-panel-3);
+        border: 1px solid var(--border-soft);
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 10px;
+        font-family: inherit;
+        color: var(--text-main);
+    }
+    .hint-bar .divider { width: 1px; height: 14px; background: var(--border-soft); }
+
+    /* ========== МОБИЛЬНАЯ АДАПТАЦИЯ ========== */
+    @media (max-width: 900px), (hover: none) and (pointer: coarse) {
+        /* Хинт-бар убираем */
+        .hint-bar { display: none !important; }
+
+        /* Сайдбар становится нижней панелью */
+        .sidebar {
+            top: auto;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            width: 100%;
+            max-width: 100%;
+            max-height: 55vh;
+            border-radius: 18px 18px 0 0;
+            border-bottom: none;
+            padding-bottom: var(--safe-bottom);
+            transform: translateY(0);
+        }
+        .sidebar.collapsed {
+            transform: translateY(calc(100% + 20px));
+        }
+
+        .sidebar-content {
+            padding-bottom: calc(12px + var(--safe-bottom));
+        }
+
+        .sidebar-header {
+            padding: 12px 16px;
+        }
+        /* Сделаем "ручку" для закрытия сверху панели */
+        .sidebar-header::before {
+            content: "";
+            position: absolute;
+            top: 6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 4px;
+            background: var(--border-glow);
+            border-radius: 2px;
+            opacity: 0.6;
+        }
+        .sidebar-header { position: relative; }
+
+        .sidebar-toggle {
+            top: auto;
+            bottom: calc(12px + var(--safe-bottom));
+            right: max(12px, var(--safe-right));
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            font-size: 24px;
+        }
+
+        /* Верхний бар — компактнее */
+        .brand { padding-right: 10px; gap: 8px; }
+        .brand-text { font-size: 13px; }
+        .brand-sub { display: none; }
+        .brand-icon { width: 28px; height: 28px; font-size: 14px; }
+
+        .stat-group { gap: 12px; }
+        .stat { font-size: 12px; }
+        .stat-icon { font-size: 14px; }
+        .stat-label { display: none; }
+
+        .topbar-btn {
+            padding: 8px 12px;
+            font-size: 13px;
+            min-height: 44px;
+            gap: 4px;
+        }
+
+        /* Скрываем длинные тексты кнопок, оставляем только emoji */
+        .topbar-btn .btn-label {
+            display: none;
+        }
+        .topbar-btn .btn-label-short {
+            display: inline;
+        }
+
+        /* Мини-карта становится меньше и сдвигается */
+        .minimap {
+            width: 140px;
+            height: 140px;
+            bottom: calc(12px + var(--safe-bottom));
+            left: max(12px, var(--safe-left));
+            padding: 6px;
+        }
+        .minimap-header { font-size: 9px; }
+
+        /* Tech-карточки одна колонка */
+        .tech-grid {
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        .tech-card {
+            padding: 14px;
+        }
+        .tech-header {
+            padding: 12px 16px;
+        }
+        .tech-title {
+            font-size: 15px;
+        }
+        .tech-current {
+            gap: 12px;
+            font-size: 12px;
+        }
+        .tech-close {
+            padding: 10px 16px;
+            font-size: 13px;
+        }
+        .tech-body { padding: 14px; }
+
+        /* Города и юниты в сайдбаре */
+        .unit-card-avatar {
+            width: 40px;
+            height: 40px;
+            font-size: 22px;
+        }
+    }
+
+    @media (max-width: 500px) {
+        .stat-group { gap: 8px; }
+        .stat-value { font-size: 12px; }
+        .topbar-btn { padding: 8px 10px; }
+        .minimap { width: 120px; height: 120px; }
+    }
+
+    /* На мобильных убираем hover-эффекты */
+    @media (hover: none) {
+        .cell:hover { filter: none; }
+        .tech-card:hover:not(.locked):not(.researched) {
+            transform: none;
+            box-shadow: none;
+            border-color: var(--border-soft);
+        }
+    }
+</style>
+</head>
+<body>
+
+<!-- КАРТА -->
+<div id="world">
+    <div id="mapViewport">
+        <div id="grid"></div>
+    </div>
+</div>
+
+<!-- ВЕРХНИЙ БАР -->
+<div class="topbar">
+    <div class="brand">
+        <div class="brand-icon">⚔️</div>
+        <div>
+            <div class="brand-text">Древний мир</div>
+            <div class="brand-sub">пошаговая стратегия</div>
+        </div>
+    </div>
+
+    <div class="stat-group">
+        <div class="stat">
+            <span class="stat-icon">🕐</span>
+            <span class="stat-label">Ход</span>
+            <span class="stat-value accent" id="turnCounter">1</span>
+        </div>
+        <div class="stat">
+            <span class="stat-icon">🧪</span>
+            <span class="stat-value science" id="scienceRate">0</span>
+        </div>
+        <div class="stat">
+            <span class="stat-icon">🧑‍🌾</span>
+            <span class="stat-value" id="settlerCount">1</span>
+        </div>
+        <div class="stat">
+            <span class="stat-icon">⚔️</span>
+            <span class="stat-value" id="militaryCount">0</span>
+        </div>
+        <div class="stat">
+            <span class="stat-icon">🏛️</span>
+            <span class="stat-value" id="cityCount">0</span>
+        </div>
+        <div class="stat">
+            <span class="stat-icon">👹</span>
+            <span class="stat-value danger" id="barbCount">0</span>
+        </div>
+        <div class="stat">
+            <span class="stat-icon">🗺️</span>
+            <span class="stat-value" id="exploredCount">0%</span>
+        </div>
+    </div>
+
+    <div class="topbar-actions">
+        <button id="techBtn" class="topbar-btn science" title="Технологии">🧪<span class="btn-label"> Технологии</span></button>
+        <button id="foundCityBtn" class="topbar-btn" disabled title="Основать город">🏛️<span class="btn-label"> Основать</span></button>
+        <button id="endTurnBtn" class="topbar-btn gold" title="Следующий ход">⏭️<span class="btn-label"> Ход</span></button>
+    </div>
+</div>
+
+<!-- КНОПКА ОТКРЫТИЯ ПАНЕЛИ -->
+<button id="sidebarToggle" class="sidebar-toggle">☰</button>
+
+<!-- БОКОВАЯ ПАНЕЛЬ -->
+<div id="sidebar" class="sidebar">
+    <div class="sidebar-header">
+        <div class="sidebar-title">📋 Информация</div>
+        <button class="sidebar-close" id="sidebarClose">✕</button>
+    </div>
+    <div class="sidebar-content">
+        <div class="panel">
+            <div class="panel-title">🎯 Выбрано</div>
+            <div id="selectionInfo">
+                <div class="empty-state">Кликните на юнита, город или клетку</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">📜 Хроника</div>
+            <div class="combat-log" id="combatLog">
+                <div class="combat-log-entry info">Пока тихо...</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">👁️ Обзор</div>
+            <div class="fog-legend">
+                <div class="fog-legend-item">
+                    <span class="fog-swatch fog-visible-sw"></span>
+                    В обзоре
+                </div>
+                <div class="fog-legend-item">
+                    <span class="fog-swatch fog-remembered-sw"></span>
+                    Разведано
+                </div>
+                <div class="fog-legend-item">
+                    <span class="fog-swatch fog-unexplored-sw"></span>
+                    Не разведано
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- МИНИ-КАРТА -->
+<div class="minimap" id="minimapPanel">
+    <div class="minimap-header">
+        <span>🗺️ Карта</span>
+        <div style="display:flex; align-items:center; gap:4px;">
+            <span id="zoomIndicator">1.0×</span>
+            <button class="minimap-toggle" id="minimapToggle" title="Свернуть">−</button>
+        </div>
+    </div>
+    <div class="minimap-canvas-wrap">
+        <canvas id="minimapCanvas"></canvas>
+        <div id="minimapViewport" class="minimap-viewport"></div>
+    </div>
+</div>
+
+<!-- КНОПКА ПОКАЗА МИНИКАРТЫ -->
+<button id="minimapShow" class="minimap-show" title="Показать карту">🗺️</button>
+
+<!-- ТОСТ -->
+<div class="toast" id="toast"></div>
+
+<!-- ДЕРЕВО ТЕХНОЛОГИЙ -->
+<div class="tech-overlay" id="techOverlay">
+    <div class="tech-window">
+        <div class="tech-header">
+            <div class="tech-title">🧪 Дерево технологий</div>
+            <div class="tech-current" id="techCurrent">
+                <div>
+                    <div class="tech-current-label">Наука в ход</div>
+                    <div style="font-size:15px; font-weight:700; color:var(--science);" id="techScienceRate">0 🧪</div>
+                </div>
+                <div>
+                    <div class="tech-current-label">Изучаем</div>
+                    <div style="font-size:15px; font-weight:700; color:var(--text-bright);" id="techCurrentName">—</div>
+                </div>
+            </div>
+            <button class="tech-close" id="techClose">✕ Закрыть</button>
+        </div>
+        <div class="tech-body" id="techBody"></div>
+    </div>
+</div>
+
+<script>
+(function() {
+    // ============ КОНСТАНТЫ ============
+    const MAP_WIDTH = 30;
+    const MAP_HEIGHT = 30;
+    const BASE_CELL_SIZE = 44;
+
+    const CITY_FOOD_PER_POP = 2;
+    const CITY_PROD_BASE = 1;
+    const CITY_FOOD_BASE = 1;
+    const CITY_SCIENCE_BASE = 1;
+    const FOOD_TO_GROW = 5;
+
+    const VISION_SETTLER = 2;
+    const VISION_WARRIOR = 2;
+    const VISION_SCOUT = 3;
+    const VISION_CITY = 3;
+    const VISION_BARBARIAN = 2;
+
+    const MIN_ZOOM = 0.55;
+    const MAX_ZOOM = 1.6;
+
+    // Определяем, мобильное ли устройство
+    const isMobile = window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)').matches;
+
+    const CITY_NAMES = [
+        'Рим', 'Афины', 'Александрия', 'Вавилон', 'Карфаген', 'Мемфис',
+        'Троя', 'Спарта', 'Фивы', 'Урук', 'Ниневия', 'Персеполь',
+        'Византия', 'Антиохия', 'Коринф', 'Аргос', 'Микены', 'Кносс',
+        'Пекин', 'Киото', 'Теночтитлан', 'Куско', 'Тимбукту', 'Ур',
+        'Дамаск', 'Иерусалим', 'Сидон', 'Тир', 'Ним', 'Массилия',
+        'Лугдун', 'Аквилея', 'Равенна', 'Неаполь', 'Тарент', 'Сиракузы'
+    ];
+
+    const TERRAINS = {
+        grass:    { name: 'Луга',    food: 2, prod: 0, gold: 0, passable: true,  defense: 0 },
+        forest:   { name: 'Лес',     food: 1, prod: 2, gold: 0, passable: true,  defense: 25 },
+        hills:    { name: 'Холмы',   food: 0, prod: 3, gold: 0, passable: true,  defense: 50 },
+        mountain: { name: 'Горы',    food: 0, prod: 4, gold: 0, passable: false, defense: 100 },
+        water:    { name: 'Вода',    food: 0, prod: 0, gold: 2, passable: false, defense: 0 },
+        desert:   { name: 'Пустыня', food: 0, prod: 0, gold: 1, passable: true,  defense: 0 }
+    };
+
+    const RESOURCES = {
+        wheat:  { name: 'Пшеница',  icon: '🌾', bonusFood: 2, bonusProd: 0, bonusGold: 0 },
+        deer:   { name: 'Олени',    icon: '🦌', bonusFood: 1, bonusProd: 1, bonusGold: 0 },
+        iron:   { name: 'Железо',   icon: '⛏️', bonusFood: 0, bonusProd: 3, bonusGold: 0 },
+        gold:   { name: 'Золото',   icon: '💰', bonusFood: 0, bonusProd: 0, bonusGold: 4 },
+        gems:   { name: 'Самоцветы', icon: '💎', bonusFood: 0, bonusProd: 1, bonusGold: 3 },
+        horses: { name: 'Кони',     icon: '🐎', bonusFood: 1, bonusProd: 2, bonusGold: 0 }
+    };
+
+    const TERRAIN_RESOURCES = {
+        grass:    ['wheat', 'deer', 'horses'],
+        forest:   ['deer', 'iron'],
+        hills:    ['iron', 'gold', 'gems'],
+        mountain: ['iron', 'gold', 'gems'],
+        desert:   ['gold', 'gems'],
+        water:    []
+    };
+
+    const UNIT_TYPES = {
+        settler: { icon: '🧑‍🌾', name: 'Поселенец', moves: 3, vision: VISION_SETTLER, strength: 0,  hp: 10, tech: null },
+        warrior: { icon: '⚔️', name: 'Воин',      moves: 2, vision: VISION_WARRIOR,  strength: 5,  hp: 20, tech: null },
+        scout:   { icon: '🏹', name: 'Разведчик', moves: 5, vision: VISION_SCOUT,    strength: 3,  hp: 15, tech: null },
+        archer:  { icon: '🏹', name: 'Лучник',    moves: 2, vision: VISION_SCOUT,    strength: 6,  hp: 15, tech: 'archery' },
+        spearman:{ icon: '🔱', name: 'Копейщик',  moves: 2, vision: VISION_WARRIOR,  strength: 7,  hp: 25, tech: 'bronze_working' },
+        horseman:{ icon: '🐎', name: 'Всадник',   moves: 4, vision: VISION_SCOUT,    strength: 8,  hp: 25, tech: 'horseback_riding' }
+    };
+
+    const BARBARIAN_TYPES = {
+        barbarian:        { icon: '👹', name: 'Варвар',  moves: 2, vision: VISION_BARBARIAN, strength: 4, hp: 15 },
+        barbarian_archer: { icon: '🏴‍☠️', name: 'Мародёр', moves: 3, vision: VISION_BARBARIAN, strength: 3, hp: 12 }
+    };
+
+    const PROJECTS = {
+        settler:  { name: 'Поселенец', cost: 10, icon: '🧑‍🌾', description: 'Основывает города', category: 'unit', unitType: 'settler', tech: null },
+        warrior:  { name: 'Воин',      cost: 8,  icon: '⚔️', description: 'Сила 5, HP 20', category: 'unit', unitType: 'warrior', tech: null },
+        scout:    { name: 'Разведчик', cost: 6,  icon: '🏹', description: 'Обзор 3, 5 ходов', category: 'unit', unitType: 'scout', tech: null },
+        archer:   { name: 'Лучник',    cost: 12, icon: '🏹', description: 'Сила 6, дальний бой', category: 'unit', unitType: 'archer', tech: 'archery' },
+        spearman: { name: 'Копейщик',  cost: 14, icon: '🔱', description: 'Сила 7, HP 25', category: 'unit', unitType: 'spearman', tech: 'bronze_working' },
+        horseman: { name: 'Всадник',   cost: 18, icon: '🐎', description: 'Сила 8, 4 хода', category: 'unit', unitType: 'horseman', tech: 'horseback_riding' },
+
+        granary:  { name: 'Амбар',     cost: 15, icon: '🌾', description: '+2 еды в ход', category: 'building', tech: null,
+            onComplete: (city) => { city.bonusFood = (city.bonusFood || 0) + 2; return 'Амбар построен'; } },
+        workshop: { name: 'Мастерская', cost: 18, icon: '⚒️', description: '+2 производства в ход', category: 'building', tech: null,
+            onComplete: (city) => { city.bonusProd = (city.bonusProd || 0) + 2; return 'Мастерская построена'; } },
+        market:   { name: 'Рынок',     cost: 20, icon: '💰', description: '+1 еды, +1 произв., +2 золота', category: 'building', tech: 'currency',
+            onComplete: (city) => {
+                city.bonusFood = (city.bonusFood || 0) + 1;
+                city.bonusProd = (city.bonusProd || 0) + 1;
+                city.bonusGold = (city.bonusGold || 0) + 2;
+                return 'Рынок построен';
+            } },
+        walls:    { name: 'Стены',     cost: 22, icon: '🛡️', description: '+50% защиты города', category: 'building', tech: 'masonry',
+            onComplete: (city) => {
+                city.buildings.push('walls_flag');
+                city.defenseBonus = (city.defenseBonus || 0) + 50;
+                return 'Стены возведены';
+            } },
+        library:  { name: 'Библиотека', cost: 25, icon: '📚', description: '+3 науки в ход', category: 'building', tech: 'writing',
+            onComplete: (city) => { city.bonusScience = (city.bonusScience || 0) + 3; return 'Библиотека построена (+3 🧪)'; } },
+        barracks: { name: 'Казармы',   cost: 20, icon: '🏰', description: '+2 производства', category: 'building', tech: 'bronze_working',
+            onComplete: (city) => { city.bonusProd = (city.bonusProd || 0) + 2; return 'Казармы построены'; } }
+    };
+
+    const TECHS = {
+        agriculture: {
+            name: 'Земледелие', icon: '🌾', cost: 20, era: 'Древность', requires: [],
+            description: 'Основы земледелия.',
+            unlocks: ['Позволяет строить Амбар'],
+            position: 0
+        },
+        mining: {
+            name: 'Горное дело', icon: '⛏️', cost: 25, era: 'Древность', requires: [],
+            description: 'Добыча руды и камня.',
+            unlocks: ['Ускоряет производство'],
+            position: 1
+        },
+        writing: {
+            name: 'Письменность', icon: '📜', cost: 30, era: 'Древность', requires: [],
+            description: 'Искусство записи знаний.',
+            unlocks: ['Библиотека'],
+            position: 2
+        },
+        bronze_working: {
+            name: 'Обработка бронзы', icon: '🔱', cost: 50, era: 'Классика', requires: ['mining'],
+            description: 'Сплав меди и олова — новое оружие.',
+            unlocks: ['Копейщик', 'Казармы'],
+            position: 0
+        },
+        archery: {
+            name: 'Стрельба из лука', icon: '🏹', cost: 45, era: 'Классика', requires: ['agriculture'],
+            description: 'Дальний бой и охота.',
+            unlocks: ['Лучник'],
+            position: 1
+        },
+        masonry: {
+            name: 'Каменная кладка', icon: '🧱', cost: 55, era: 'Классика', requires: ['mining'],
+            description: 'Прочное строительство из камня.',
+            unlocks: ['Стены'],
+            position: 2
+        },
+        currency: {
+            name: 'Денежная система', icon: '💰', cost: 70, era: 'Средневековье', requires: ['writing', 'bronze_working'],
+            description: 'Монеты и торговля.',
+            unlocks: ['Рынок'],
+            position: 0
+        },
+        horseback_riding: {
+            name: 'Верховая езда', icon: '🐎', cost: 80, era: 'Средневековье', requires: ['archery'],
+            description: 'Быстрые и мощные войска.',
+            unlocks: ['Всадник'],
+            position: 1
+        },
+        mathematics: {
+            name: 'Математика', icon: '🔢', cost: 90, era: 'Средневековье', requires: ['writing'],
+            description: 'Точные расчёты.',
+            unlocks: ['Ускоряет науку'],
+            position: 2
+        }
+    };
+
+    // ============ СОСТОЯНИЕ ============
+    let camX = 0, camY = 0;
+    let zoom = 1.0;
+
+    let turn = 1;
+    let map = [];
+    let units = [];
+    let cities = [];
+    let visibility = [];
+
+    let selectedX = -1, selectedY = -1;
+    let selectedUnitId = null, selectedCityId = null;
+    let nextUnitId = 1, nextCityId = 1;
+
+    let researchedTechs = new Set();
+    let currentTech = null;
+    let currentTechProgress = 0;
+
+    let usedCityNames = new Set();
+
+    let barbarianSpawnCounter = 0;
+    const BARBARIAN_SPAWN_EVERY = 4;
+    const BARBARIAN_MAX = 12;
+
+    // Drag/touch
+    let isDragging = false;
+    let dragStartX = 0, dragStartY = 0;
+    let dragCamStartX = 0, dragCamStartY = 0;
+    let dragMoved = false;
+
+    // Для pinch-zoom
+    let touchStartDist = 0;
+    let touchStartZoom = 1.0;
+    let touchMidX = 0, touchMidY = 0;
+    let touchWorldMidX = 0, touchWorldMidY = 0;
+    let isPinching = false;
+
+    const worldEl = document.getElementById('world');
+    const gridElement = document.getElementById('grid');
+    const mapViewport = document.getElementById('mapViewport');
+    const minimapCanvas = document.getElementById('minimapCanvas');
+    const minimapViewport = document.getElementById('minimapViewport');
+    const minimapWrap = minimapCanvas.parentElement;
+    const minimapPanel = document.getElementById('minimapPanel');
+    const minimapToggle = document.getElementById('minimapToggle');
+    const minimapShow = document.getElementById('minimapShow');
+    const zoomIndicator = document.getElementById('zoomIndicator');
+    const minimapCtx = minimapCanvas.getContext('2d');
+
+    const techOverlay = document.getElementById('techOverlay');
+    const techBody = document.getElementById('techBody');
+    const techBtn = document.getElementById('techBtn');
+
+    // ============ ВСПОМОГАТЕЛЬНЫЕ ============
+    function getCell(x, y) {
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return null;
+        return map[y * MAP_WIDTH + x];
+    }
+    function cellIndex(x, y) { return y * MAP_WIDTH + x; }
+    function getVis(x, y) {
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return 0;
+        return visibility[y * MAP_WIDTH + x];
+    }
+    function findUnitById(id) { return units.find(u => u.id === id); }
+    function findCityById(id) { return cities.find(c => c.id === id); }
+    function findCityPosition(cityId) {
+        for (let y = 0; y < MAP_HEIGHT; y++) {
+            for (let x = 0; x < MAP_WIDTH; x++) {
+                const cell = getCell(x, y);
+                if (cell.city && cell.city.id === cityId) return { x, y };
+            }
+        }
+        return null;
+    }
+    function getUnitTemplate(unit) {
+        return unit.owner === 'barbarian' ? BARBARIAN_TYPES[unit.type] : UNIT_TYPES[unit.type];
+    }
+    function hasTech(techId) {
+        return techId === null || techId === undefined || researchedTechs.has(techId);
+    }
+    function isTechAvailable(techId) {
+        if (researchedTechs.has(techId)) return false;
+        const tech = TECHS[techId];
+        if (!tech) return false;
+        for (const req of tech.requires) {
+            if (!researchedTechs.has(req)) return false;
+        }
+        return true;
+    }
+
+    function generateCityName() {
+        const available = CITY_NAMES.filter(n => !usedCityNames.has(n));
+        let name;
+        if (available.length > 0) {
+            name = available[Math.floor(Math.random() * available.length)];
+        } else {
+            name = 'Город-' + (Math.floor(Math.random() * 9000) + 1000);
+        }
+        usedCityNames.add(name);
+        return name;
+    }
+
+    // ============ ГЕНЕРАЦИЯ ============
+    function makeNoise(sx, sy, sc) {
+        const n = Math.sin(sx * 12.9898 + sy * 78.233 + sc * 43.0) * 43758.5453;
+        return n - Math.floor(n);
+    }
+    function smoothNoise(x, y, scale, seed) {
+        const fx = x / scale, fy = y / scale;
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const x1 = x0 + 1, y1 = y0 + 1;
+        const tx = fx - x0, ty = fy - y0;
+        const v00 = makeNoise(x0, y0, seed);
+        const v10 = makeNoise(x1, y0, seed);
+        const v01 = makeNoise(x0, y1, seed);
+        const v11 = makeNoise(x1, y1, seed);
+        const sx = tx * tx * (3 - 2 * tx);
+        const sy = ty * ty * (3 - 2 * ty);
+        const a = v00 * (1 - sx) + v10 * sx;
+        const b = v01 * (1 - sx) + v11 * sx;
+        return a * (1 - sy) + b * sy;
+    }
+    function generateMap(seed) {
+        map = [];
+        for (let y = 0; y < MAP_HEIGHT; y++) {
+            for (let x = 0; x < MAP_WIDTH; x++) {
+                const n1 = smoothNoise(x, y, 6, seed);
+                const n2 = smoothNoise(x, y, 3, seed + 100);
+                const n3 = smoothNoise(x, y, 12, seed + 200);
+                const v = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
+                let terrain;
+                if (v < 0.20)      terrain = 'water';
+                else if (v < 0.30) terrain = 'desert';
+                else if (v < 0.50) terrain = 'grass';
+                else if (v < 0.68) terrain = 'forest';
+                else if (v < 0.82) terrain = 'hills';
+                else               terrain = 'mountain';
+                map.push({ type: 'land', terrain, resource: null, unit: null, city: null });
+            }
+        }
+        for (let y = 0; y < MAP_HEIGHT; y++) {
+            for (let x = 0; x < MAP_WIDTH; x++) {
+                const cell = getCell(x, y);
+                if (!cell) continue;
+                const possible = TERRAIN_RESOURCES[cell.terrain];
+                if (!possible || possible.length === 0) continue;
+                let chance = 0.14;
+                if (cell.terrain === 'hills' || cell.terrain === 'mountain') chance = 0.22;
+                if (cell.terrain === 'desert') chance = 0.18;
+                const r = makeNoise(x * 7, y * 7, seed + 555);
+                if (r < chance) {
+                    const pick = makeNoise(x * 13, y * 13, seed + 777);
+                    const idx = Math.floor(pick * possible.length);
+                    cell.resource = possible[Math.min(idx, possible.length - 1)];
+                }
+            }
+        }
+    }
+
+    // ============ РАСЧЁТЫ ГОРОДА ============
+    function getCellYield(cell, multiplier) {
+        if (!cell) return { food: 0, prod: 0, gold: 0 };
+        const t = TERRAINS[cell.terrain];
+        if (!t) return { food: 0, prod: 0, gold: 0 };
+        let food = t.food, prod = t.prod, gold = t.gold;
+        if (cell.resource) {
+            const r = RESOURCES[cell.resource];
+            food += (r.bonusFood || 0) * multiplier;
+            prod += (r.bonusProd || 0) * multiplier;
+            gold += (r.bonusGold || 0) * multiplier;
+        }
+        return { food, prod, gold };
+    }
+
+    function getCityYields(city) {
+        const pos = findCityPosition(city.id);
+        if (!pos) return { food: 0, prod: 0, gold: 0, science: 0 };
+        let totalFood = CITY_FOOD_BASE, totalProd = CITY_PROD_BASE, totalGold = 0;
+        const centerCell = getCell(pos.x, pos.y);
+        if (centerCell) {
+            const y = getCellYield(centerCell, 1.0);
+            totalFood += y.food; totalProd += y.prod; totalGold += y.gold;
+        }
+        const neighbors = [
+            [pos.x+1,pos.y], [pos.x-1,pos.y], [pos.x,pos.y+1], [pos.x,pos.y-1],
+            [pos.x+1,pos.y+1], [pos.x-1,pos.y-1], [pos.x+1,pos.y-1], [pos.x-1,pos.y+1]
+        ];
+        for (const [nx, ny] of neighbors) {
+            const nCell = getCell(nx, ny);
+            if (!nCell || !nCell.resource) continue;
+            const r = RESOURCES[nCell.resource];
+            totalFood += (r.bonusFood || 0) * 0.5;
+            totalProd += (r.bonusProd || 0) * 0.5;
+            totalGold += (r.bonusGold || 0) * 0.5;
+        }
+        let totalScience = CITY_SCIENCE_BASE + (city.bonusScience || 0);
+        totalScience += Math.floor(city.population / 2);
+        if (researchedTechs.has('mathematics')) totalScience *= 1.5;
+        totalScience = Math.round(totalScience * 10) / 10;
+
+        return {
+            food: Math.round(totalFood * 10) / 10,
+            prod: Math.round(totalProd * 10) / 10,
+            gold: Math.round(totalGold * 10) / 10,
+            science: totalScience
+        };
+    }
+
+    function getTotalScienceRate() {
+        let total = 0;
+        for (const c of cities) {
+            if (c.owner !== 'player') continue;
+            const y = getCityYields(c);
+            total += y.science;
+        }
+        return Math.round(total * 10) / 10;
+    }
+
+    function getCityResources(city) {
+        const pos = findCityPosition(city.id);
+        if (!pos) return [];
+        const result = [];
+        const centerCell = getCell(pos.x, pos.y);
+        if (centerCell && centerCell.resource) {
+            result.push({ resource: centerCell.resource, multiplier: 'full' });
+        }
+        const neighbors = [
+            [pos.x+1,pos.y], [pos.x-1,pos.y], [pos.x,pos.y+1], [pos.x,pos.y-1],
+            [pos.x+1,pos.y+1], [pos.x-1,pos.y-1], [pos.x+1,pos.y-1], [pos.x-1,pos.y+1]
+        ];
+        for (const [nx, ny] of neighbors) {
+            const nCell = getCell(nx, ny);
+            if (nCell && nCell.resource) {
+                result.push({ resource: nCell.resource, multiplier: 'half' });
+            }
+        }
+        return result;
+    }
+
+    function createUnit(type, x, y, owner) {
+        const templates = owner === 'barbarian' ? BARBARIAN_TYPES : UNIT_TYPES;
+        const template = templates[type];
+        if (!template) return null;
+        const unit = {
+            id: nextUnitId++, type, x, y, owner: owner || 'player',
+            movesLeft: template.moves, maxMoves: template.moves,
+            hp: template.hp, maxHp: template.hp,
+            strength: template.strength
+        };
+        units.push(unit);
+        const cell = getCell(x, y);
+        if (cell) cell.unit = unit;
+        return unit;
+    }
+
+    function findFreeSpotNear(x, y, forBarbarian) {
+        const offsets = [
+            [1,0],[-1,0],[0,1],[0,-1],
+            [1,1],[-1,-1],[1,-1],[-1,1],
+            [2,0],[-2,0],[0,2],[0,-2]
+        ];
+        for (const [dx, dy] of offsets) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= MAP_WIDTH || ny >= MAP_HEIGHT) continue;
+            const cell = getCell(nx, ny);
+            if (cell && !cell.city && !cell.unit && TERRAINS[cell.terrain].passable) {
+                if (forBarbarian && getVis(nx, ny) === 2) continue;
+                return { x: nx, y: ny };
+            }
+        }
+        if (forBarbarian) return null;
+        for (let cy = 0; cy < MAP_HEIGHT; cy++) {
+            for (let cx = 0; cx < MAP_WIDTH; cx++) {
+                const cell = getCell(cx, cy);
+                if (cell && !cell.city && !cell.unit && TERRAINS[cell.terrain].passable) {
+                    return { x: cx, y: cy };
+                }
+            }
+        }
+        return null;
+    }
+
+    function foundCity(unitId) {
+        const unit = findUnitById(unitId);
+        if (!unit || unit.type !== 'settler' || unit.owner !== 'player') return false;
+        const cell = getCell(unit.x, unit.y);
+        if (!cell || cell.city) return false;
+
+        const unitIndex = units.findIndex(u => u.id === unitId);
+        if (unitIndex !== -1) units.splice(unitIndex, 1);
+        cell.unit = null;
+
+        const city = {
+            id: nextCityId++, owner: 'player',
+            name: generateCityName(),
+            population: 1, food: 0, production: 0, gold: 0,
+            bonusFood: 0, bonusProd: 0, bonusGold: 0, bonusScience: 0,
+            hp: 30, maxHp: 30,
+            defenseBonus: 0,
+            buildings: [],
+            currentProject: null, projectProgress: 0,
+            log: []
+        };
+        cell.city = city;
+        cities.push(city);
+
+        selectedUnitId = null;
+        selectedCityId = city.id;
+        selectedX = unit.x;
+        selectedY = unit.y;
+        recomputeVisibility();
+        addCombatLog(`🏛️ Основан город ${city.name}!`, 'info');
+        return true;
+    }
+
+    // ============ ТУМАН ============
+    function addVisionCircle(cx, cy, radius, newVis) {
+        for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+                if (Math.abs(dx) + Math.abs(dy) > radius) continue;
+                const x = cx + dx, y = cy + dy;
+                if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+                newVis[cellIndex(x, y)] = 2;
+            }
+        }
+    }
+
+    function recomputeVisibility() {
+        for (let i = 0; i < visibility.length; i++) {
+            if (visibility[i] === 2) visibility[i] = 1;
+        }
+        const newVis = new Uint8Array(MAP_WIDTH * MAP_HEIGHT);
+        for (const u of units) {
+            if (u.owner !== 'player') continue;
+            const tpl = getUnitTemplate(u);
+            const r = tpl ? tpl.vision : 2;
+            addVisionCircle(u.x, u.y, r, newVis);
+        }
+        for (const c of cities) {
+            if (c.owner !== 'player') continue;
+            const pos = findCityPosition(c.id);
+            if (pos) addVisionCircle(pos.x, pos.y, VISION_CITY, newVis);
+        }
+        for (let i = 0; i < visibility.length; i++) {
+            if (newVis[i] === 2) visibility[i] = 2;
+        }
+    }
+
+    // ============ УВЕДОМЛЕНИЯ ============
+    const toastEl = document.getElementById('toast');
+    let toastTimeout = null;
+    function showToast(text, type) {
+        toastEl.textContent = text;
+        toastEl.className = 'toast show' + (type ? ' ' + type : '');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => { toastEl.classList.remove('show'); }, 2200);
+    }
+
+    const combatLogEl = document.getElementById('combatLog');
+    const combatLogEntries = [];
+    function addCombatLog(text, type) {
+        combatLogEntries.unshift({ text, type: type || 'info' });
+        if (combatLogEntries.length > 20) combatLogEntries.pop();
+        combatLogEl.innerHTML = combatLogEntries.slice(0, 8).map(e =>
+            `<div class="combat-log-entry ${e.type}">${e.text}</div>`
+        ).join('');
+    }
+
+    // ============ АНИМАЦИЯ ============
+    function animateUnitMove(unit, fromX, fromY, toX, toY) {
+        const tpl = getUnitTemplate(unit);
+        const ghost = document.createElement('div');
+        ghost.className = 'unit-ghost';
+        ghost.textContent = tpl.icon;
+        ghost.style.width = BASE_CELL_SIZE + 'px';
+        ghost.style.height = BASE_CELL_SIZE + 'px';
+        ghost.style.fontSize = (BASE_CELL_SIZE * 0.8) + 'px';
+        ghost.style.left = (fromX * BASE_CELL_SIZE) + 'px';
+        ghost.style.top = (fromY * BASE_CELL_SIZE) + 'px';
+        mapViewport.appendChild(ghost);
+        requestAnimationFrame(() => {
+            const dx = (toX - fromX) * BASE_CELL_SIZE;
+            const dy = (toY - fromY) * BASE_CELL_SIZE;
+            ghost.style.transform = `translate(${dx}px, ${dy}px)`;
+        });
+        setTimeout(() => {
+            if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+        }, 240);
+    }
+
+    // ============ БОЙ ============
+    function calculateDamage(attacker, defender, defenderCell, defenderCity) {
+        const atkStrength = attacker.strength || 1;
+        let defenseFactor = 0;
+        const terrainDef = TERRAINS[defenderCell.terrain] ? TERRAINS[defenderCell.terrain].defense : 0;
+        defenseFactor += terrainDef / 100;
+        if (defenderCity) {
+            defenseFactor += 0.5;
+            if (defenderCity.defenseBonus) defenseFactor += defenderCity.defenseBonus / 100;
+        }
+        defenseFactor = Math.min(0.9, defenseFactor);
+        const baseDamage = atkStrength * (1 - defenseFactor);
+        const randomness = 0.8 + Math.random() * 0.4;
+        return Math.max(1, Math.round(baseDamage * randomness * 3));
+    }
+
+    function performAttack(attacker, targetX, targetY) {
+        const targetCell = getCell(targetX, targetY);
+        if (!targetCell) return false;
+        const defenderUnit = targetCell.unit;
+        const defenderCity = targetCell.city;
+        if (!defenderUnit && !defenderCity) return false;
+        let defender = defenderUnit;
+
+        const dist = Math.abs(attacker.x - targetX) + Math.abs(attacker.y - targetY);
+        if (dist !== 1) return false;
+
+        const attackerTpl = getUnitTemplate(attacker);
+
+        if (defender) {
+            const dmgToDefender = calculateDamage(attacker, defender, targetCell, null);
+            const dmgToAttacker = calculateDamage(defender, attacker, getCell(attacker.x, attacker.y), null);
+            defender.hp -= dmgToDefender;
+            attacker.hp -= dmgToAttacker;
+            addCombatLog(`⚔️ ${attackerTpl.name} → ${getUnitTemplate(defender).name}: -${dmgToDefender} HP`, 'info');
+
+            if (defender.hp <= 0) {
+                addCombatLog(`💀 ${getUnitTemplate(defender).name} погиб!`, 'win');
+                const idx = units.findIndex(u => u.id === defender.id);
+                if (idx !== -1) units.splice(idx, 1);
+                targetCell.unit = null;
+                defender = null;
+
+                if (defenderCity) {
+                    const cityDmg = calculateDamage(attacker, { strength: 1 }, targetCell, defenderCity);
+                    defenderCity.hp -= cityDmg;
+                    addCombatLog(`🏛️ Город: -${cityDmg} HP`, 'info');
+                    if (defenderCity.hp <= 0) {
+                        const cityIdx = cities.findIndex(c => c.id === defenderCity.id);
+                        if (cityIdx !== -1) cities.splice(cityIdx, 1);
+                        targetCell.city = null;
+                        addCombatLog(`🔥 Город разрушен!`, 'lose');
+                        if (defenderCity.owner === 'player') showToast('💀 Ваш город разрушен!', 'danger');
+                    }
+                }
+
+                if (!targetCell.unit && !targetCell.city && TERRAINS[targetCell.terrain].passable) {
+                    const oldX = attacker.x, oldY = attacker.y;
+                    const oldCell = getCell(oldX, oldY);
+                    if (oldCell && oldCell.unit && oldCell.unit.id === attacker.id) oldCell.unit = null;
+                    attacker.x = targetX; attacker.y = targetY;
+                    targetCell.unit = attacker;
+                    animateUnitMove(attacker, oldX, oldY, targetX, targetY);
+                }
+            } else {
+                attacker.movesLeft = 0;
+            }
+
+            if (attacker.hp <= 0) {
+                addCombatLog(`💀 Наш ${attackerTpl.name} погиб!`, 'lose');
+                const idx = units.findIndex(u => u.id === attacker.id);
+                if (idx !== -1) units.splice(idx, 1);
+                const aCell = getCell(attacker.x, attacker.y);
+                if (aCell && aCell.unit && aCell.unit.id === attacker.id) aCell.unit = null;
+                if (selectedUnitId === attacker.id) selectedUnitId = null;
+                showToast('💀 Юнит погиб!', 'danger');
+            }
+        } else if (defenderCity) {
+            const cityDmg = calculateDamage(attacker, { strength: 1 }, targetCell, defenderCity);
+            defenderCity.hp -= cityDmg;
+            addCombatLog(`🏛️ ${attackerTpl.name} → город: -${cityDmg} HP`, 'info');
+            if (defenderCity.hp <= 0) {
+                const cityIdx = cities.findIndex(c => c.id === defenderCity.id);
+                if (cityIdx !== -1) cities.splice(cityIdx, 1);
+                targetCell.city = null;
+                if (defenderCity.owner === 'player') {
+                    addCombatLog(`🔥 Ваш город разрушен!`, 'lose');
+                    showToast('💀 Ваш город разрушен!', 'danger');
+                } else {
+                    addCombatLog(`🔥 Город варваров разрушен!`, 'win');
+                }
+            }
+            attacker.movesLeft = 0;
+        }
+        return true;
+    }
+
+    // ============ ЭКОНОМИКА ============
+    function processCities() {
+        let scienceThisTurn = 0;
+        for (const city of cities) {
+            if (city.owner !== 'player') continue;
+            const pos = findCityPosition(city.id);
+            if (!pos) continue;
+            const yields = getCityYields(city);
+            const totalFood = yields.food + (city.bonusFood || 0);
+            const totalProd = yields.prod + (city.bonusProd || 0);
+            const totalGold = yields.gold + (city.bonusGold || 0);
+            const totalScience = yields.science;
+            scienceThisTurn += totalScience;
+
+            const foodConsumed = city.population * CITY_FOOD_PER_POP;
+            city.food += (totalFood - foodConsumed);
+            city.gold = (city.gold || 0) + totalGold;
+
+            while (city.food >= FOOD_TO_GROW) {
+                city.food -= FOOD_TO_GROW;
+                city.population += 1;
+                city.log.unshift(`📈 Население: ${city.population}`);
+            }
+            if (city.food < 0) {
+                if (city.population > 1) {
+                    city.population -= 1;
+                    city.food = 0;
+                    city.log.unshift(`⚠️ Голод!`);
+                } else { city.food = 0; }
+            }
+            city.production += totalProd;
+            if (city.hp < city.maxHp) city.hp = Math.min(city.maxHp, city.hp + 3);
+
+            if (city.currentProject) {
+                city.projectProgress += totalProd;
+                const project = PROJECTS[city.currentProject];
+                if (project && city.projectProgress >= project.cost) {
+                    let msg = `${project.icon} ${project.name} готов`;
+                    if (project.category === 'unit') {
+                        const spot = findFreeSpotNear(pos.x, pos.y, false);
+                        if (spot) {
+                            const u = createUnit(project.unitType, spot.x, spot.y, 'player');
+                            if (u) msg = `${project.icon} ${project.name} создан`;
+                        } else { msg = `⚠️ Нет места для ${project.name}`; }
+                    } else if (project.onComplete) {
+                        msg = project.onComplete(city) || msg;
+                        if (!city.buildings.includes(city.currentProject)) {
+                            city.buildings.push(city.currentProject);
+                        }
+                    }
+                    city.log.unshift(`✅ ${msg}`);
+                    city.currentProject = null;
+                    city.projectProgress = 0;
+                }
+            }
+        }
+
+        if (currentTech && scienceThisTurn > 0) {
+            currentTechProgress += scienceThisTurn;
+            const tech = TECHS[currentTech];
+            if (currentTechProgress >= tech.cost) {
+                researchedTechs.add(currentTech);
+                const techData = TECHS[currentTech];
+                currentTech = null;
+                currentTechProgress = 0;
+                addCombatLog(`🧪 Изучено: ${techData.icon} ${techData.name}!`, 'sci');
+                showToast(`🧪 ${techData.icon} ${techData.name} изучена!`, 'science');
+                if (techData.unlocks && techData.unlocks.length > 0) {
+                    for (const u of techData.unlocks) {
+                        addCombatLog(`🔓 Открыто: ${u}`, 'sci');
+                    }
+                }
+            }
+        }
+    }
+
+    // ============ ВАРВАРЫ ============
+    function spawnBarbarians() {
+        barbarianSpawnCounter++;
+        if (barbarianSpawnCounter < BARBARIAN_SPAWN_EVERY) return;
+        barbarianSpawnCounter = 0;
+        const currentBarbs = units.filter(u => u.owner === 'barbarian').length;
+        if (currentBarbs >= BARBARIAN_MAX) return;
+        const count = 1 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < count; i++) {
+            const candidates = [];
+            for (let y = 0; y < MAP_HEIGHT; y++) {
+                for (let x = 0; x < MAP_WIDTH; x++) {
+                    const cell = getCell(x, y);
+                    if (!cell || !TERRAINS[cell.terrain].passable) continue;
+                    if (cell.unit || cell.city) continue;
+                    const vis = getVis(x, y);
+                    if (vis === 2) continue;
+                    const weight = vis === 0 ? 3 : 1;
+                    for (let w = 0; w < weight; w++) candidates.push({ x, y });
+                }
+            }
+            if (candidates.length === 0) break;
+            const spot = candidates[Math.floor(Math.random() * candidates.length)];
+            const type = Math.random() < 0.7 ? 'barbarian' : 'barbarian_archer';
+            const barb = createUnit(type, spot.x, spot.y, 'barbarian');
+            if (barb) addCombatLog(`👹 Варвары замечены в тумане...`, 'info');
+        }
+    }
+
+    function processBarbarians() {
+        const barbs = units.filter(u => u.owner === 'barbarian');
+        for (const barb of barbs) {
+            if (!units.includes(barb)) continue;
+            const tpl = getUnitTemplate(barb);
+            barb.movesLeft = tpl.moves;
+            let target = null, bestDist = Infinity;
+
+            for (const u of units) {
+                if (u.owner === 'player') {
+                    const d = Math.abs(u.x - barb.x) + Math.abs(u.y - barb.y);
+                    if (d < bestDist) { bestDist = d; target = { obj: u, x: u.x, y: u.y }; }
+                }
+            }
+            for (const c of cities) {
+                if (c.owner === 'player') {
+                    const pos = findCityPosition(c.id);
+                    if (pos) {
+                        const d = Math.abs(pos.x - barb.x) + Math.abs(pos.y - barb.y);
+                        if (d < bestDist) { bestDist = d; target = { obj: c, x: pos.x, y: pos.y }; }
+                    }
+                }
+            }
+
+            if (!target) { wanderBarbarian(barb); continue; }
+            if (bestDist === 1 && barb.movesLeft > 0) {
+                performAttack(barb, target.x, target.y);
+                continue;
+            }
+
+            let stepsLeft = barb.movesLeft;
+            while (stepsLeft > 0) {
+                const dx = Math.sign(target.x - barb.x);
+                const dy = Math.sign(target.y - barb.y);
+                const options = [];
+                if (dx !== 0) options.push([dx, 0]);
+                if (dy !== 0) options.push([0, dy]);
+                if (dx !== 0 && dy !== 0) options.push([dx, dy]);
+                options.sort(() => Math.random() - 0.5);
+
+                let moved = false;
+                for (const [mx, my] of options) {
+                    const nx = barb.x + mx, ny = barb.y + my;
+                    const nCell = getCell(nx, ny);
+                    if (!nCell || !TERRAINS[nCell.terrain].passable) continue;
+                    if (nCell.unit || nCell.city) continue;
+                    const oldX = barb.x, oldY = barb.y;
+                    const oldCell = getCell(oldX, oldY);
+                    if (oldCell && oldCell.unit && oldCell.unit.id === barb.id) oldCell.unit = null;
+                    barb.x = nx; barb.y = ny;
+                    nCell.unit = barb;
+                    animateUnitMove(barb, oldX, oldY, nx, ny);
+                    stepsLeft--;
+                    moved = true;
+                    break;
+                }
+                if (!moved) break;
+                const newDist = Math.abs(target.x - barb.x) + Math.abs(target.y - barb.y);
+                if (newDist === 1) {
+                    if (performAttack(barb, target.x, target.y)) stepsLeft = 0;
+                    break;
+                }
+            }
+        }
+    }
+
+    function wanderBarbarian(barb) {
+        const tpl = getUnitTemplate(barb);
+        let stepsLeft = tpl.moves;
+        while (stepsLeft > 0) {
+            const dirs = [[1,0],[-1,0],[0,1],[0,-1]].sort(() => Math.random() - 0.5);
+            let moved = false;
+            for (const [dx, dy] of dirs) {
+                const nx = barb.x + dx, ny = barb.y + dy;
+                const nCell = getCell(nx, ny);
+                if (!nCell || !TERRAINS[nCell.terrain].passable) continue;
+                if (nCell.unit || nCell.city) continue;
+                const oldX = barb.x, oldY = barb.y;
+                const oldCell = getCell(oldX, oldY);
+                if (oldCell && oldCell.unit && oldCell.unit.id === barb.id) oldCell.unit = null;
+                barb.x = nx; barb.y = ny;
+                nCell.unit = barb;
+                animateUnitMove(barb, oldX, oldY, nx, ny);
+                stepsLeft--;
+                moved = true;
+                break;
+            }
+            if (!moved) break;
+        }
+    }
+
+    function endTurn() {
+        for (const u of units) {
+            if (u.owner === 'player') u.movesLeft = u.maxMoves;
+        }
+        processCities();
+        recomputeVisibility();
+        processBarbarians();
+        recomputeVisibility();
+        spawnBarbarians();
+        recomputeVisibility();
+        turn++;
+        updateUI();
+    }
+
+    // ============ РЕНДЕР КАРТЫ ============
+    const cellSize = BASE_CELL_SIZE;
+
+    function renderMap() {
+        if (gridElement.children.length === 0) {
+            gridElement.style.gridTemplateColumns = `repeat(${MAP_WIDTH}, ${cellSize}px)`;
+            gridElement.style.gridTemplateRows = `repeat(${MAP_HEIGHT}, ${cellSize}px)`;
+            for (let y = 0; y < MAP_HEIGHT; y++) {
+                for (let x = 0; x < MAP_WIDTH; x++) {
+                    const cellDiv = document.createElement('div');
+                    cellDiv.className = 'cell';
+                    cellDiv.dataset.x = x;
+                    cellDiv.dataset.y = y;
+                    cellDiv.style.width = cellSize + 'px';
+                    cellDiv.style.height = cellSize + 'px';
+                    cellDiv.style.fontSize = (cellSize * 0.8) + 'px';
+                    gridElement.appendChild(cellDiv);
+                }
+            }
+        }
+
+        for (let y = 0; y < MAP_HEIGHT; y++) {
+            for (let x = 0; x < MAP_WIDTH; x++) {
+                const cell = getCell(x, y);
+                const el = gridElement.children[y * MAP_WIDTH + x];
+                if (!el) continue;
+                const vis = getVis(x, y);
+
+                while (el.firstChild) el.removeChild(el.firstChild);
+                el.className = 'cell';
+                delete el.dataset.unitIcon;
+                delete el.dataset.resourceIcon;
+
+                if (vis === 0) {
+                    el.classList.add('fog-unexplored');
+                    continue;
+                }
+
+                if (cell.terrain) el.classList.add('terrain-' + cell.terrain);
+
+                if (cell.resource) {
+                    el.classList.add('resource');
+                    el.dataset.resourceIcon = RESOURCES[cell.resource].icon;
+                }
+
+                if (vis === 1) el.classList.add('fog-remembered');
+
+                if (vis === 2) {
+                    if (cell.unit) {
+                        const t = cell.unit.owner === 'barbarian'
+                            ? BARBARIAN_TYPES[cell.unit.type]
+                            : UNIT_TYPES[cell.unit.type];
+
+                        if (cell.unit.owner === 'barbarian') {
+                            el.classList.add(cell.unit.type === 'barbarian_archer' ? 'unit-barbarian-archer' : 'unit-barbarian');
+                        } else {
+                            el.classList.add('unit-' + cell.unit.type);
+                        }
+                        el.dataset.unitIcon = t.icon;
+
+                        if (cell.unit.owner === 'player' && cell.unit.movesLeft > 0) {
+                            const badge = document.createElement('span');
+                            badge.className = 'unit-moves-badge';
+                            badge.textContent = '❗';
+                            el.appendChild(badge);
+                        }
+
+                        if (cell.unit.hp < cell.unit.maxHp) {
+                            const hpPct = Math.max(0, cell.unit.hp / cell.unit.maxHp * 100);
+                            let cls = 'healthy';
+                            if (hpPct < 30) cls = 'critical';
+                            else if (hpPct < 70) cls = 'wounded';
+                            const bar = document.createElement('div');
+                            bar.className = 'hp-bar';
+                            bar.innerHTML = `<div class="hp-fill ${cls}" style="width:${hpPct}%"></div>`;
+                            el.appendChild(bar);
+                        }
+                    }
+
+                    if (cell.city) {
+                        el.classList.add('city');
+                        if (cell.city.owner === 'player') {
+                            el.classList.add('city-player');
+                        } else {
+                            el.classList.add('city-barbarian');
+                        }
+                        if (cell.city.owner === 'player' && !cell.city.currentProject) {
+                            el.classList.add('needs-project');
+                        }
+                        el.dataset.unitIcon = '🏛️';
+
+                        const flag = document.createElement('span');
+                        flag.className = 'city-flag';
+                        flag.textContent = cell.city.owner === 'player' ? '🔵' : '🔴';
+                        el.appendChild(flag);
+
+                        const nameEl = document.createElement('div');
+                        nameEl.className = 'city-name';
+                        nameEl.textContent = cell.city.name || ('Город #' + cell.city.id);
+                        el.appendChild(nameEl);
+
+                        if (cell.city.hp < cell.city.maxHp) {
+                            const hpPct = Math.max(0, cell.city.hp / cell.city.maxHp * 100);
+                            let cls = 'healthy';
+                            if (hpPct < 30) cls = 'critical';
+                            else if (hpPct < 70) cls = 'wounded';
+                            const bar = document.createElement('div');
+                            bar.className = 'hp-bar';
+                            bar.innerHTML = `<div class="hp-fill ${cls}" style="width:${hpPct}%"></div>`;
+                            el.appendChild(bar);
+                        }
+                    }
+                }
+
+                if (selectedX === x && selectedY === y && vis > 0) el.classList.add('selected');
+
+                if (selectedUnitId !== null && vis === 2) {
+                    const unit = findUnitById(selectedUnitId);
+                    if (unit && unit.owner === 'player' && unit.movesLeft > 0) {
+                        const dist = Math.abs(unit.x - x) + Math.abs(unit.y - y);
+                        const targetPassable = TERRAINS[cell.terrain] && TERRAINS[cell.terrain].passable;
+                        if (dist === 1 && cell.unit && cell.unit.owner !== unit.owner && unit.strength > 0) {
+                            el.classList.add('attackable');
+                        } else if (dist === 1 && cell.city && cell.city.owner !== unit.owner && unit.strength > 0) {
+                            el.classList.add('attackable');
+                        } else if (dist > 0 && dist <= unit.movesLeft && !cell.unit && !cell.city && targetPassable) {
+                            el.classList.add('reachable');
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ============ КАМЕРА ============
+    function applyCamera() {
+        mapViewport.style.transform = `translate(${-camX * zoom}px, ${-camY * zoom}px) scale(${zoom})`;
+        updateMinimapViewport();
+        zoomIndicator.textContent = zoom.toFixed(1) + '×';
+    }
+
+    function clampCamera() {
+        const worldW = MAP_WIDTH * cellSize;
+        const worldH = MAP_HEIGHT * cellSize;
+        const viewportW = window.innerWidth / zoom;
+        const viewportH = window.innerHeight / zoom;
+        const margin = 60;
+        camX = Math.max(-margin, Math.min(camX, worldW - viewportW + margin));
+        camY = Math.max(-margin, Math.min(camY, worldH - viewportH + margin));
+        if (worldW < viewportW) camX = (worldW - viewportW) / 2;
+        if (worldH < viewportH) camY = (worldH - viewportH) / 2;
+    }
+
+    function centerOnTile(tx, ty) {
+        const viewportW = window.innerWidth / zoom;
+        const viewportH = window.innerHeight / zoom;
+        camX = (tx + 0.5) * cellSize - viewportW / 2;
+        camY = (ty + 0.5) * cellSize - viewportH / 2;
+        clampCamera();
+        applyCamera();
+    }
+
+    // ============ МИНИ-КАРТА ============
+    function renderMinimap() {
+        const w = minimapCanvas.width;
+        const h = minimapCanvas.height;
+        if (w === 0 || h === 0) return;
+        const dpr = window.devicePixelRatio || 1;
+        const cssW = w / dpr;
+        const cssH = h / dpr;
+        const tileW = cssW / MAP_WIDTH;
+        const tileH = cssH / MAP_HEIGHT;
+
+        minimapCtx.clearRect(0, 0, cssW, cssH);
+
+        for (let y = 0; y < MAP_HEIGHT; y++) {
+            for (let x = 0; x < MAP_WIDTH; x++) {
+                const cell = getCell(x, y);
+                const vis = getVis(x, y);
+                const px = x * tileW, py = y * tileH;
+
+                if (vis === 0) {
+                    minimapCtx.fillStyle = '#0a0f16';
+                } else {
+                    let color;
+                    switch (cell.terrain) {
+                        case 'grass':    color = vis === 2 ? '#4a7355' : '#1f3324'; break;
+                        case 'forest':   color = vis === 2 ? '#2e4d38' : '#131f16'; break;
+                        case 'hills':    color = vis === 2 ? '#6d6448' : '#322d1f'; break;
+                        case 'mountain': color = vis === 2 ? '#5a5a5a' : '#292929'; break;
+                        case 'water':    color = vis === 2 ? '#2a4e72' : '#11202f'; break;
+                        case 'desert':   color = vis === 2 ? '#a89358' : '#4b4025'; break;
+                        default:         color = '#333';
+                    }
+                    minimapCtx.fillStyle = color;
+                }
+                minimapCtx.fillRect(px, py, tileW + 0.5, tileH + 0.5);
+
+                if (vis > 0 && cell.resource) {
+                    minimapCtx.fillStyle = vis === 2 ? '#f0c95c' : '#7a6833';
+                    minimapCtx.fillRect(px + tileW * 0.3, py + tileH * 0.3, tileW * 0.4, tileH * 0.4);
+                }
+                if (vis === 2 && cell.city) {
+                    minimapCtx.fillStyle = cell.city.owner === 'player' ? '#5da9e9' : '#e35d6a';
+                    minimapCtx.fillRect(px - 1, py - 1, tileW + 2, tileH + 2);
+                }
+                if (vis === 2 && cell.unit) {
+                    minimapCtx.fillStyle = cell.unit.owner === 'player' ? '#5da9e9' : '#e35d6a';
+                    const s = Math.max(2, tileW * 0.5);
+                    minimapCtx.fillRect(px + (tileW - s) / 2, py + (tileH - s) / 2, s, s);
+                }
+            }
+        }
+    }
+
+    function updateMinimapViewport() {
+        const viewportW = window.innerWidth / zoom;
+        const viewportH = window.innerHeight / zoom;
+        const worldW = MAP_WIDTH * cellSize;
+        const worldH = MAP_HEIGHT * cellSize;
+
+        const left = Math.max(0, camX);
+        const top = Math.max(0, camY);
+        const right = Math.min(worldW, camX + viewportW);
+        const bottom = Math.min(worldH, camY + viewportH);
+
+        const rectLeft = (left / worldW) * minimapWrap.clientWidth;
+        const rectTop = (top / worldH) * minimapWrap.clientHeight;
+        const rectW = Math.max(10, ((right - left) / worldW) * minimapWrap.clientWidth);
+        const rectH = Math.max(10, ((bottom - top) / worldH) * minimapWrap.clientHeight);
+
+        minimapViewport.style.left = rectLeft + 'px';
+        minimapViewport.style.top = rectTop + 'px';
+        minimapViewport.style.width = rectW + 'px';
+        minimapViewport.style.height = rectH + 'px';
+    }
+
+    function updateMinimapSize() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = minimapWrap.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        minimapCanvas.width = rect.width * dpr;
+        minimapCanvas.height = rect.height * dpr;
+        minimapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderMinimap();
+        updateMinimapViewport();
+    }
+
+    // ============ ДЕРЕВО ТЕХНОЛОГИЙ UI ============
+    function renderTechTree() {
+        const eras = {};
+        for (const [id, tech] of Object.entries(TECHS)) {
+            if (!eras[tech.era]) eras[tech.era] = [];
+            eras[tech.era].push({ id, ...tech });
+        }
+
+        let html = '';
+        for (const [eraName, techs] of Object.entries(eras)) {
+            techs.sort((a, b) => a.position - b.position);
+            html += `<div class="tech-era">`;
+            html += `<div class="tech-era-title">${eraName}</div>`;
+            html += `<div class="tech-grid">`;
+
+            for (const tech of techs) {
+                const isResearched = researchedTechs.has(tech.id);
+                const isCurrent = currentTech === tech.id;
+                const isAvailable = isTechAvailable(tech.id);
+
+                let cls = 'tech-card';
+                if (isResearched) cls += ' researched';
+                else if (isCurrent) cls += ' current';
+                else if (!isAvailable) cls += ' locked';
+
+                let badge = '';
+                if (isResearched) badge = '<span class="tech-card-badge done">✓</span>';
+                else if (isCurrent) badge = '<span class="tech-card-badge active">В работе</span>';
+                else if (!isAvailable) badge = '<span class="tech-card-badge locked">🔒</span>';
+
+                let progressBar = '';
+                if (isCurrent) {
+                    const pct = Math.min(100, Math.round((currentTechProgress / tech.cost) * 100));
+                    progressBar = `<div class="tech-card-progress"><div class="tech-card-progress-fill" style="width:${pct}%"></div></div>`;
+                }
+
+                let unlocksHtml = '';
+                if (tech.unlocks && tech.unlocks.length > 0) {
+                    unlocksHtml = '<div class="tech-unlocks">';
+                    for (const u of tech.unlocks) {
+                        unlocksHtml += `<span class="tech-unlock-chip">${u}</span>`;
+                    }
+                    unlocksHtml += '</div>';
+                }
+
+                let costLabel = `${tech.cost} 🧪`;
+                if (isCurrent) costLabel = `${currentTechProgress.toFixed(0)} / ${tech.cost} 🧪`;
+                if (isResearched) costLabel = 'Изучено';
+
+                html += `
+                    <div class="${cls}" data-tech="${tech.id}">
+                        ${badge}
+                        <span class="tech-card-icon">${tech.icon}</span>
+                        <div class="tech-card-name">${tech.name}</div>
+                        <div class="tech-card-desc">${tech.description}</div>
+                        <div class="tech-card-cost">${costLabel}</div>
+                        ${unlocksHtml}
+                        ${progressBar}
+                    </div>
+                `;
+            }
+
+            html += `</div></div>`;
+        }
+
+        techBody.innerHTML = html;
+        document.getElementById('techScienceRate').textContent = getTotalScienceRate() + ' 🧪';
+        const currName = currentTech ? `${TECHS[currentTech].icon} ${TECHS[currentTech].name}` : '—';
+        document.getElementById('techCurrentName').textContent = currName;
+
+        techBody.querySelectorAll('.tech-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const techId = card.dataset.tech;
+                if (researchedTechs.has(techId)) return;
+                if (!isTechAvailable(techId)) return;
+                if (currentTech === techId) return;
+                const tech = TECHS[techId];
+                if (!tech) return;
+                currentTech = techId;
+                currentTechProgress = 0;
+                addCombatLog(`🧪 Начато изучение: ${tech.icon} ${tech.name}`, 'sci');
+                renderTechTree();
+                updateUI();
+            });
+        });
+    }
+
+    // ============ UI ============
+    function updateUI() {
+        document.getElementById('turnCounter').textContent = turn;
+        document.getElementById('settlerCount').textContent = units.filter(u => u.owner === 'player' && u.type === 'settler').length;
+        document.getElementById('militaryCount').textContent = units.filter(u => u.owner === 'player' && u.strength > 0).length;
+        document.getElementById('cityCount').textContent = cities.filter(c => c.owner === 'player').length;
+        document.getElementById('barbCount').textContent = units.filter(u => u.owner === 'barbarian').length;
+        document.getElementById('scienceRate').textContent = getTotalScienceRate();
+
+        if (currentTech === null) {
+            techBtn.classList.add('tech-alert');
+        } else {
+            techBtn.classList.remove('tech-alert');
+        }
+
+        let explored = 0;
+        for (let i = 0; i < visibility.length; i++) if (visibility[i] > 0) explored++;
+        document.getElementById('exploredCount').textContent = Math.round((explored / visibility.length) * 100) + '%';
+
+        const infoDiv = document.getElementById('selectionInfo');
+        const foundBtn = document.getElementById('foundCityBtn');
+        const vis = (selectedX >= 0 && selectedY >= 0) ? getVis(selectedX, selectedY) : 0;
+
+        if (selectedUnitId !== null) {
+            const unit = findUnitById(selectedUnitId);
+            if (unit) {
+                const tpl = getUnitTemplate(unit);
+                const cell = getCell(unit.x, unit.y);
+                const hpPct = Math.round(unit.hp / unit.maxHp * 100);
+                let hpClass = 'success';
+                if (hpPct < 30) hpClass = 'danger';
+                else if (hpPct < 70) hpClass = 'warn';
+
+                let terrainInfo = '';
+                if (cell) {
+                    const t = TERRAINS[cell.terrain];
+                    terrainInfo = `
+                        <div class="info-row">
+                            <span class="info-label">${t.name}</span>
+                            <span class="info-value">🛡️ +${t.defense}%</span>
+                        </div>
+                    `;
+                    if (cell.resource) {
+                        const r = RESOURCES[cell.resource];
+                        terrainInfo += `
+                            <div class="info-row">
+                                <span class="info-label">${r.icon} ${r.name}</span>
+                                <span class="info-value gold">+🍞${r.bonusFood} +⚙️${r.bonusProd} +💰${r.bonusGold}</span>
+                            </div>
+                        `;
+                    }
+                }
+
+                infoDiv.innerHTML = `
+                    <div class="unit-card">
+                        <div class="unit-card-avatar">${tpl.icon}</div>
+                        <div class="unit-card-body">
+                            <div class="unit-card-name">${tpl.name}</div>
+                            <div class="unit-card-sub">
+                                ${unit.owner === 'barbarian' ? '<span style="color:#e35d6a;">Варвар</span> · ' : ''}
+                                ⚔️ ${unit.strength} · 👁️ ${tpl.vision} · 📍 (${unit.x}, ${unit.y})
+                            </div>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">❤️ Здоровье</span>
+                        <span class="info-value">${unit.hp}/${unit.maxHp}</span>
+                    </div>
+                    <div class="bar">
+                        <div class="bar-fill ${hpClass}" style="width:${hpPct}%"></div>
+                    </div>
+                    <div class="info-row" style="margin-top:8px;">
+                        <span class="info-label">👣 Ходы</span>
+                        <span class="info-value accent">${unit.movesLeft}/${unit.maxMoves}</span>
+                    </div>
+                    ${terrainInfo}
+                `;
+                foundBtn.disabled = !(cell && !cell.city && unit.type === 'settler' && unit.owner === 'player');
+            } else {
+                selectedUnitId = null;
+                infoDiv.innerHTML = '<div class="empty-state">Ничего не выбрано</div>';
+                foundBtn.disabled = true;
+            }
+        } else if (selectedCityId !== null) {
+            const city = findCityById(selectedCityId);
+            if (city) {
+                const yields = getCityYields(city);
+                const totalFood = (yields.food + (city.bonusFood || 0)).toFixed(1);
+                const totalProd = (yields.prod + (city.bonusProd || 0)).toFixed(1);
+                const totalGold = (yields.gold + (city.bonusGold || 0)).toFixed(1);
+                const totalScience = yields.science.toFixed(1);
+                const foodConsumed = city.population * CITY_FOOD_PER_POP;
+                const netFood = (totalFood - foodConsumed).toFixed(1);
+                const hpPct = Math.round(city.hp / city.maxHp * 100);
+                let hpClass = 'success';
+                if (hpPct < 30) hpClass = 'danger';
+                else if (hpPct < 70) hpClass = 'warn';
+
+                const cityRes = getCityResources(city);
+                let resHtml = '';
+                if (cityRes.length > 0) {
+                    resHtml = '<div class="resources-list">';
+                    for (const r of cityRes) {
+                        const res = RESOURCES[r.resource];
+                        const cls = r.multiplier === 'full' ? 'full' : 'half';
+                        const mark = r.multiplier === 'full' ? '100%' : '50%';
+                        resHtml += `<div class="resource-chip ${cls}">${res.icon} ${res.name} · ${mark}</div>`;
+                    }
+                    resHtml += '</div>';
+                } else {
+                    resHtml = '<div class="empty-state" style="padding:6px;">Нет ресурсов рядом</div>';
+                }
+
+                let unitProjects = '', buildingProjects = '';
+                for (const [key, proj] of Object.entries(PROJECTS)) {
+                    const techOk = hasTech(proj.tech);
+                    const isCurrent = city.currentProject === key;
+                    const isBuilt = proj.category === 'building' && city.buildings.includes(key);
+                    const canBuild = techOk && !isCurrent && !isBuilt && !city.currentProject;
+                    const btnLabel = isBuilt ? '✔' : isCurrent ? '···' : '+';
+                    let lockedNote = '';
+                    if (!techOk) {
+                        lockedNote = `<div class="project-desc" style="color:#e35d6a;">🔒 Требуется: ${TECHS[proj.tech].name}</div>`;
+                    }
+                    const item = `
+                        <div class="project-item ${proj.category === 'unit' ? 'repeatable' : ''}" style="${!techOk ? 'opacity:0.5;' : ''}">
+                            <div class="project-info">
+                                <div class="project-name">${proj.icon} ${proj.name}</div>
+                                <div class="project-desc">${proj.description} · ${proj.cost}⚙️</div>
+                                ${lockedNote}
+                            </div>
+                            <button class="project-btn" data-project="${key}" ${canBuild ? '' : 'disabled'}>${btnLabel}</button>
+                        </div>
+                    `;
+                    if (proj.category === 'unit') unitProjects += item;
+                    else buildingProjects += item;
+                }
+
+                let progressHtml = '';
+                if (city.currentProject) {
+                    const proj = PROJECTS[city.currentProject];
+                    const pct = Math.min(100, Math.round((city.projectProgress / proj.cost) * 100));
+                    progressHtml = `
+                        <div style="margin-top:10px;">
+                            <div class="info-row">
+                                <span class="info-label">🔨 ${proj.icon} ${proj.name}</span>
+                                <span class="info-value gold">${city.projectProgress}/${proj.cost}</span>
+                            </div>
+                            <div class="bar">
+                                <div class="bar-fill gold" style="width:${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    progressHtml = `<div style="margin-top:10px; padding:8px; text-align:center; background:rgba(240,201,92,0.08); border:1px dashed rgba(240,201,92,0.35); border-radius:8px; color:var(--gold); font-size:11px;">⚠️ Проект не выбран</div>`;
+                }
+
+                let logHtml = '';
+                if (city.log.length > 0) {
+                    logHtml = `<div style="margin-top:8px; font-size:11px; color:var(--text-dim); line-height:1.4;">${city.log.slice(0, 3).map(l => `<div>${l}</div>`).join('')}</div>`;
+                }
+
+                infoDiv.innerHTML = `
+                    <div class="unit-card">
+                        <div class="unit-card-avatar">🏛️</div>
+                        <div class="unit-card-body">
+                            <div class="unit-card-name">${city.name || ('Город #' + city.id)}</div>
+                            <div class="unit-card-sub">👥 ${city.population} · ${city.owner === 'player' ? 'Ваш' : 'Варварский'}</div>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">❤️ HP</span>
+                        <span class="info-value">${city.hp}/${city.maxHp}</span>
+                    </div>
+                    <div class="bar">
+                        <div class="bar-fill ${hpClass}" style="width:${hpPct}%"></div>
+                    </div>
+                    <div class="info-row" style="margin-top:8px;">
+                        <span class="info-label">🛡️ Защита</span>
+                        <span class="info-value">+${50 + (city.defenseBonus || 0)}%</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">🍞 Еда</span>
+                        <span class="info-value">${totalFood} <span style="color:var(--text-dim); font-weight:400;">(-${foodConsumed} = ${netFood})</span></span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">⚙️ Производство</span>
+                        <span class="info-value accent">${totalProd}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">🧪 Наука</span>
+                        <span class="info-value science">${totalScience}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">💰 Золото</span>
+                        <span class="info-value gold">${totalGold} <span style="color:var(--text-dim); font-weight:400;">(всего ${city.gold || 0})</span></span>
+                    </div>
+                    <div style="margin-top:8px;">
+                        <div class="info-label" style="font-size:10px; margin-bottom:4px; text-transform:uppercase; letter-spacing:0.05em;">Ресурсы</div>
+                        ${resHtml}
+                    </div>
+                    ${progressHtml}
+                    <div style="margin-top:12px;">
+                        <div class="info-label" style="font-size:10px; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.05em;">⚔️ Юниты</div>
+                        ${unitProjects}
+                    </div>
+                    <div style="margin-top:12px;">
+                        <div class="info-label" style="font-size:10px; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.05em;">🏠 Здания</div>
+                        ${buildingProjects}
+                    </div>
+                    ${logHtml}
+                `;
+
+                infoDiv.querySelectorAll('button[data-project]').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const projectKey = e.target.dataset.project;
+                        if (city.currentProject) return;
+                        const proj = PROJECTS[projectKey];
+                        if (!hasTech(proj.tech)) return;
+                        if (proj.category === 'building' && city.buildings.includes(projectKey)) return;
+                        city.currentProject = projectKey;
+                        city.projectProgress = 0;
+                        city.log.unshift(`🔨 Начат проект: ${proj.name}`);
+                        updateUI();
+                    });
+                });
+
+                foundBtn.disabled = true;
+            } else {
+                selectedCityId = null;
+                infoDiv.innerHTML = '<div class="empty-state">Ничего не выбрано</div>';
+                foundBtn.disabled = true;
+            }
+        } else if (selectedX !== -1 && selectedY !== -1) {
+            if (vis === 0) {
+                infoDiv.innerHTML = '<div class="empty-state">🌫️ Не разведано</div>';
+                foundBtn.disabled = true;
+            } else {
+                const cell = getCell(selectedX, selectedY);
+                if (cell) {
+                    if (cell.city && vis === 2) { selectedCityId = cell.city.id; updateUI(); return; }
+                    if (cell.unit && vis === 2) { selectedUnitId = cell.unit.id; updateUI(); return; }
+                    const t = TERRAINS[cell.terrain];
+                    let resLine = '';
+                    if (cell.resource) {
+                        const r = RESOURCES[cell.resource];
+                        resLine = `
+                            <div class="info-row">
+                                <span class="info-label">${r.icon} ${r.name}</span>
+                                <span class="info-value gold">+🍞${r.bonusFood} +⚙️${r.bonusProd} +💰${r.bonusGold}</span>
+                            </div>
+                        `;
+                    }
+                    const fogNote = vis === 1
+                        ? '<div style="color:#a89c6b; margin-top:8px; font-size:11px; text-align:center;">🌫️ Вне обзора</div>'
+                        : '';
+                    infoDiv.innerHTML = `
+                        <div class="unit-card">
+                            <div class="unit-card-avatar">🗺️</div>
+                            <div class="unit-card-body">
+                                <div class="unit-card-name">${t.name}</div>
+                                <div class="unit-card-sub">📍 (${selectedX}, ${selectedY})</div>
+                            </div>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">🍞 Еда</span>
+                            <span class="info-value">${t.food}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">⚙️ Производство</span>
+                            <span class="info-value">${t.prod}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">💰 Золото</span>
+                            <span class="info-value gold">${t.gold}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">🛡️ Защита</span>
+                            <span class="info-value">+${t.defense}%</span>
+                        </div>
+                        ${resLine}
+                        ${!t.passable ? '<div style="color:#ff8866; margin-top:8px; font-size:11px; text-align:center;">⛔ Непроходимо</div>' : ''}
+                        ${fogNote}
+                    `;
+                    foundBtn.disabled = true;
+                }
+            }
+        } else {
+            infoDiv.innerHTML = '<div class="empty-state">Кликните на юнита, город или клетку</div>';
+            foundBtn.disabled = true;
+        }
+
+        renderMap();
+        renderMinimap();
+        updateMinimapViewport();
+        if (techOverlay.classList.contains('visible')) renderTechTree();
+    }
+
+    // ============ ВЗАИМОДЕЙСТВИЕ ============
+    function onCellClick(x, y) {
+        const cell = getCell(x, y);
+        if (!cell) return;
+        const vis = getVis(x, y);
+        if (vis === 0) return;
+
+        if (selectedUnitId !== null) {
+            const unit = findUnitById(selectedUnitId);
+            if (unit && unit.owner === 'player' && unit.movesLeft > 0 && unit.strength > 0) {
+                const dist = Math.abs(unit.x - x) + Math.abs(unit.y - y);
+                if (dist === 1 && vis === 2) {
+                    const isEnemyUnit = cell.unit && cell.unit.owner !== unit.owner;
+                    const isEnemyCity = cell.city && cell.city.owner !== unit.owner;
+                    if (isEnemyUnit || isEnemyCity) {
+                        performAttack(unit, x, y);
+                        recomputeVisibility();
+                        updateUI();
+                        return;
+                    }
+                }
+            }
+        }
+
+        if (selectedUnitId !== null) {
+            const unit = findUnitById(selectedUnitId);
+            if (unit && unit.owner === 'player' && unit.movesLeft > 0) {
+                if (unit.x === x && unit.y === y) { updateUI(); return; }
+                const dist = Math.abs(unit.x - x) + Math.abs(unit.y - y);
+                const passable = TERRAINS[cell.terrain] && TERRAINS[cell.terrain].passable;
+                if (dist > 0 && dist <= unit.movesLeft && !cell.unit && !cell.city && passable) {
+                    const oldX = unit.x, oldY = unit.y;
+                    const oldCell = getCell(oldX, oldY);
+                    if (oldCell && oldCell.unit && oldCell.unit.id === unit.id) oldCell.unit = null;
+                    unit.x = x; unit.y = y;
+                    unit.movesLeft -= dist;
+                    cell.unit = unit;
+                    selectedX = x; selectedY = y;
+                    animateUnitMove(unit, oldX, oldY, x, y);
+                    recomputeVisibility();
+                    updateUI();
+                    return;
+                }
+            }
+        }
+
+        selectedUnitId = null;
+        selectedCityId = null;
+        selectedX = x;
+        selectedY = y;
+        if (vis === 2) {
+            if (cell.city) selectedCityId = cell.city.id;
+            else if (cell.unit) selectedUnitId = cell.unit.id;
+        }
+        updateUI();
+    }
+
+    // ============ УПРАВЛЕНИЕ МЫШЬЮ (DESKTOP) ============
+    let mouseDownTime = 0;
+    let mouseDownX = 0, mouseDownY = 0;
+
+    gridElement.addEventListener('click', (e) => {
+        if (dragMoved) return;
+        const target = e.target.closest('.cell');
+        if (!target) return;
+        onCellClick(parseInt(target.dataset.x), parseInt(target.dataset.y));
+    });
+
+    worldEl.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('.sidebar') || e.target.closest('.topbar') ||
+            e.target.closest('.minimap') || e.target.closest('.hint-bar') ||
+            e.target.closest('.tech-overlay') || e.target.closest('.minimap-show')) return;
+        isDragging = true;
+        dragMoved = false;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        dragCamStartX = camX;
+        dragCamStartY = camY;
+        worldEl.classList.add('dragging');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+        camX = dragCamStartX - dx / zoom;
+        camY = dragCamStartY - dy / zoom;
+        clampCamera();
+        applyCamera();
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (isDragging) {
+            isDragging = false;
+            worldEl.classList.remove('dragging');
+            setTimeout(() => { dragMoved = false; }, 50);
+        }
+    });
+
+    worldEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = worldEl.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const worldX = camX + mx / zoom;
+        const worldY = camY + my / zoom;
+        const delta = -e.deltaY * 0.0015;
+        const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * (1 + delta)));
+        zoom = newZoom;
+        camX = worldX - mx / zoom;
+        camY = worldY - my / zoom;
+        clampCamera();
+        applyCamera();
+    }, { passive: false });
+
+    // ============ УПРАВЛЕНИЕ КАСАНИЕМ (MOBILE) ============
+    function getTouchDistance(t1, t2) {
+        const dx = t2.clientX - t1.clientX;
+        const dy = t2.clientY - t1.clientY;
+        return Math.hypot(dx, dy);
+    }
+    function getTouchMid(t1, t2) {
+        return {
+            x: (t1.clientX + t2.clientX) / 2,
+            y: (t1.clientY + t2.clientY) / 2
+        };
+    }
+
+    worldEl.addEventListener('touchstart', (e) => {
+        // Игнорируем касания по UI
+        if (e.target.closest('.sidebar') || e.target.closest('.topbar') ||
+            e.target.closest('.minimap') || e.target.closest('.tech-overlay') ||
+            e.target.closest('.minimap-show') || e.target.closest('.sidebar-toggle')) return;
+
+        if (e.touches.length === 1) {
+            // Начало возможного тапа или перетаскивания
+            isDragging = true;
+            dragMoved = false;
+            dragStartX = e.touches[0].clientX;
+            dragStartY = e.touches[0].clientY;
+            dragCamStartX = camX;
+            dragCamStartY = camY;
+            isPinching = false;
+        } else if (e.touches.length === 2) {
+            // Pinch-zoom
+            isPinching = true;
+            isDragging = false;
+            dragMoved = true;
+            const t1 = e.touches[0];
+            const t2 = e.touches[1];
+            touchStartDist = getTouchDistance(t1, t2);
+            touchStartZoom = zoom;
+            const mid = getTouchMid(t1, t2);
+            const rect = worldEl.getBoundingClientRect();
+            touchMidX = mid.x - rect.left;
+            touchMidY = mid.y - rect.top;
+            touchWorldMidX = camX + touchMidX / zoom;
+            touchWorldMidY = camY + touchMidY / zoom;
+        }
+    }, { passive: true });
+
+    worldEl.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && isDragging && !isPinching) {
+            e.preventDefault();
+            const dx = e.touches[0].clientX - dragStartX;
+            const dy = e.touches[0].clientY - dragStartY;
+            if (Math.abs(dx) > 6 || Math.abs(dy) > 6) dragMoved = true;
+            camX = dragCamStartX - dx / zoom;
+            camY = dragCamStartY - dy / zoom;
+            clampCamera();
+            applyCamera();
+        } else if (e.touches.length === 2 && isPinching) {
+            e.preventDefault();
+            const t1 = e.touches[0];
+            const t2 = e.touches[1];
+            const dist = getTouchDistance(t1, t2);
+            const scale = dist / touchStartDist;
+            const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, touchStartZoom * scale));
+            zoom = newZoom;
+            // Сохраняем точку под пальцами на месте
+            camX = touchWorldMidX - touchMidX / zoom;
+            camY = touchWorldMidY - touchMidY / zoom;
+            clampCamera();
+            applyCamera();
+        }
+    }, { passive: false });
+
+    worldEl.addEventListener('touchend', (e) => {
+        if (e.touches.length === 0) {
+            // Все пальцы убраны — это конец тапа или drag
+            if (!dragMoved && !isPinching) {
+                // Это тап — обрабатываем клик по клетке
+                const t = e.changedTouches[0];
+                const target = document.elementFromPoint(t.clientX, t.clientY);
+                if (target && target.closest('.cell')) {
+                    const cell = target.closest('.cell');
+                    onCellClick(parseInt(cell.dataset.x), parseInt(cell.dataset.y));
+                }
+            }
+            isDragging = false;
+            isPinching = false;
+            setTimeout(() => { dragMoved = false; }, 50);
+        } else if (e.touches.length === 1 && isPinching) {
+            // Один палец остался после pinch — переходим в режим перетаскивания
+            isPinching = false;
+            isDragging = true;
+            dragMoved = true;
+            dragStartX = e.touches[0].clientX;
+            dragStartY = e.touches[0].clientY;
+            dragCamStartX = camX;
+            dragCamStartY = camY;
+        }
+    }, { passive: true });
+
+    // Клик по клетке через touch (для случая когда touchend не сработал на клетке)
+    // Обрабатываем в touchend через elementFromPoint, что надёжнее для мобильных
+
+    // Отменяем двойной тап-zoom браузера
+    document.addEventListener('dblclick', (e) => {
+        if (e.target.closest('#world')) e.preventDefault();
+    }, { passive: false });
+
+    // ============ КЛАВИАТУРА (desktop) ============
+    document.addEventListener('keydown', (e) => {
+        if (techOverlay.classList.contains('visible')) {
+            if (e.key === 'Escape' || e.key === 't' || e.key === 'T' || e.key === 'е' || e.key === 'Е') {
+                techOverlay.classList.remove('visible');
+                e.preventDefault();
+            }
+            return;
+        }
+        const step = 80 / zoom;
+        switch (e.key) {
+            case 'ArrowUp':    camY -= step; clampCamera(); applyCamera(); e.preventDefault(); break;
+            case 'ArrowDown':  camY += step; clampCamera(); applyCamera(); e.preventDefault(); break;
+            case 'ArrowLeft':  camX -= step; clampCamera(); applyCamera(); e.preventDefault(); break;
+            case 'ArrowRight': camX += step; clampCamera(); applyCamera(); e.preventDefault(); break;
+            case 'r': case 'R': case 'к': case 'К':
+                if (selectedUnitId) {
+                    const u = findUnitById(selectedUnitId);
+                    if (u) centerOnTile(u.x, u.y);
+                } else if (selectedCityId) {
+                    const pos = findCityPosition(selectedCityId);
+                    if (pos) centerOnTile(pos.x, pos.y);
+                }
+                break;
+            case 't': case 'T': case 'е': case 'Е':
+                openTechTree();
+                e.preventDefault();
+                break;
+        }
+    });
+
+    // ============ МИНИ-КАРТА ============
+    function handleMinimapTap(clientX, clientY) {
+        const rect = minimapCanvas.getBoundingClientRect();
+        const mx = (clientX - rect.left) / rect.width;
+        const my = (clientY - rect.top) / rect.height;
+        centerOnTile(Math.floor(mx * MAP_WIDTH), Math.floor(my * MAP_HEIGHT));
+        applyCamera();
+    }
+
+    minimapCanvas.addEventListener('click', (e) => {
+        handleMinimapTap(e.clientX, e.clientY);
+    });
+
+    minimapCanvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+            e.preventDefault();
+            handleMinimapTap(e.touches[0].clientX, e.touches[0].clientY);
+        }
+    }, { passive: false });
+
+    // Сворачивание миникарты
+    minimapToggle.addEventListener('click', () => {
+        minimapPanel.classList.add('minimized');
+        minimapShow.classList.add('visible');
+    });
+    minimapShow.addEventListener('click', () => {
+        minimapPanel.classList.remove('minimized');
+        minimapShow.classList.remove('visible');
+        // На случай если размеры изменились
+        setTimeout(updateMinimapSize, 100);
+    });
+
+    // ============ САЙДБАР ============
+    const sidebar = document.getElementById('sidebar');
+    const sidebarToggle = document.getElementById('sidebarToggle');
+    const sidebarClose = document.getElementById('sidebarClose');
+
+    sidebarClose.addEventListener('click', () => {
+        sidebar.classList.add('collapsed');
+        sidebarToggle.classList.add('visible');
+    });
+    sidebarToggle.addEventListener('click', () => {
+        sidebar.classList.remove('collapsed');
+        sidebarToggle.classList.remove('visible');
+    });
+
+    const origUpdateUI = updateUI;
+    updateUI = function() {
+        origUpdateUI.apply(this, arguments);
+        if ((selectedUnitId !== null || selectedCityId !== null) && sidebar.classList.contains('collapsed')) {
+            sidebar.classList.remove('collapsed');
+            sidebarToggle.classList.remove('visible');
+        }
+    };
+
+    document.getElementById('foundCityBtn').addEventListener('click', () => {
+        if (selectedUnitId !== null) { if (foundCity(selectedUnitId)) updateUI(); }
+    });
+    document.getElementById('endTurnBtn').addEventListener('click', endTurn);
+
+    function openTechTree() {
+        techOverlay.classList.add('visible');
+        renderTechTree();
+    }
+    techBtn.addEventListener('click', openTechTree);
+    document.getElementById('techClose').addEventListener('click', () => {
+        techOverlay.classList.remove('visible');
+    });
+    techOverlay.addEventListener('click', (e) => {
+        if (e.target === techOverlay) techOverlay.classList.remove('visible');
+    });
+
+    // На мобильных при старте — сворачиваем сайдбар, чтобы не мешал
+    if (isMobile) {
+        sidebar.classList.add('collapsed');
+        sidebarToggle.classList.add('visible');
+    }
+
+    window.addEventListener('resize', () => {
+        clampCamera();
+        applyCamera();
+        updateMinimapSize();
+    });
+
+    // Запрет масштабирования страницы пальцами (только pinch на карте)
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    document.addEventListener('gesturechange', (e) => e.preventDefault());
+
+    // ============ СТАРТ ============
+    function initGame() {
+        const seed = Math.floor(Math.random() * 10000);
+        generateMap(seed);
+        visibility = new Uint8Array(MAP_WIDTH * MAP_HEIGHT);
+
+        let startX = Math.floor(MAP_WIDTH / 2);
+        let startY = Math.floor(MAP_HEIGHT / 2);
+        const candidates = [];
+        for (let y = 2; y < MAP_HEIGHT - 2; y++) {
+            for (let x = 2; x < MAP_WIDTH - 2; x++) {
+                const c = getCell(x, y);
+                if (!c || !TERRAINS[c.terrain].passable) continue;
+                if (c.terrain === 'mountain' || c.terrain === 'water') continue;
+                let score = 0;
+                if (c.resource) score += 10;
+                for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+                    const n = getCell(x+dx, y+dy);
+                    if (n && n.resource) score += 3;
+                    if (n && n.terrain === 'grass') score += 2;
+                }
+                candidates.push({ x, y, score });
+            }
+        }
+        candidates.sort((a, b) => b.score - a.score);
+        if (candidates.length > 0) {
+            const top = candidates.slice(0, Math.min(10, candidates.length));
+            const pick = top[Math.floor(Math.random() * top.length)];
+            startX = pick.x; startY = pick.y;
+        }
+
+        createUnit('settler', startX, startY, 'player');
+        const spot = findFreeSpotNear(startX, startY, false);
+        if (spot) createUnit('warrior', spot.x, spot.y, 'player');
+
+        selectedX = startX;
+        selectedY = startY;
+        selectedUnitId = units[0].id;
+
+        recomputeVisibility();
+        centerOnTile(startX, startY);
+        applyCamera();
+
+        addCombatLog('🎮 Игра началась. Ведите разведку!', 'info');
+        addCombatLog('🧪 Изучайте технологии, чтобы открыть новые юниты.', 'sci');
+        addCombatLog('👹 Варвары появятся из тумана...', 'info');
+
+        updateUI();
+        setTimeout(updateMinimapSize, 50);
+    }
+
+    initGame();
+})();
+</script>
+</body>
+</html>
